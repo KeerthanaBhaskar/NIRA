@@ -1,0 +1,95 @@
+import { StyleSheet, Platform } from "react-native";
+
+export const theme = {
+  color: {
+    surface: "#FAF9F5",
+    onSurface: "#2E2C2B",
+    surfaceSecondary: "#F1EEE7",
+    onSurfaceSecondary: "#4A4745",
+    surfaceTertiary: "#E7E3DB",
+    onSurfaceTertiary: "#5C5855",
+    surfaceInverse: "#2E2C2B",
+    onSurfaceInverse: "#FAF9F5",
+    brand: "#C58C73",
+    brandSecondary: "#D6A590",
+    brandTertiary: "#E6D3C8",
+    onBrandPrimary: "#FFFFFF",
+    onBrandTertiary: "#634032",
+    success: "#8F9E7B",
+    warning: "#D6AE71",
+    error: "#B36659",
+    border: "#E7E3DB",
+    borderStrong: "#D6CFC4",
+    divider: "#E7E3DB",
+    muted: "#8A857F",
+  },
+  space: {
+    xs: 4,
+    sm: 8,
+    md: 12,
+    lg: 16,
+    xl: 24,
+    xxl: 32,
+    xxxl: 48,
+  },
+  radius: {
+    sm: 6,
+    md: 12,
+    lg: 20,
+    pill: 999,
+  },
+  font: {
+    serif: Platform.select({ ios: "Georgia", android: "serif", default: "serif" }) as string,
+    sans: Platform.select({ ios: "System", android: "sans-serif", default: "System" }) as string,
+  },
+};
+
+export const typography = StyleSheet.create({
+  displayXL: {
+    fontFamily: theme.font.serif,
+    fontSize: 40,
+    lineHeight: 44,
+    color: theme.color.onSurface,
+    fontWeight: "400",
+  },
+  displayL: {
+    fontFamily: theme.font.serif,
+    fontSize: 32,
+    lineHeight: 36,
+    color: theme.color.onSurface,
+    fontWeight: "400",
+  },
+  displayM: {
+    fontFamily: theme.font.serif,
+    fontSize: 24,
+    lineHeight: 28,
+    color: theme.color.onSurface,
+    fontWeight: "400",
+  },
+  body: {
+    fontFamily: theme.font.sans,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.color.onSurfaceSecondary,
+  },
+  bodyLg: {
+    fontFamily: theme.font.sans,
+    fontSize: 16,
+    lineHeight: 22,
+    color: theme.color.onSurface,
+  },
+  caption: {
+    fontFamily: theme.font.sans,
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 1.2,
+    color: theme.color.muted,
+    textTransform: "uppercase",
+  },
+  label: {
+    fontFamily: theme.font.sans,
+    fontSize: 13,
+    color: theme.color.onSurface,
+    fontWeight: "500",
+  },
+});

@@ -1,0 +1,145 @@
+{
+  "app_name": "Aura Skincare",
+  "personality": "3 Editorial Mobile LIGHT",
+  "personality_one_liner": "An elegant, magazine-like skincare journey built on soft earthy neutrals, generous whitespace, and authoritative typography.",
+  "color": {
+    "surface": "#FAF9F5",
+    "onSurface": "#2E2C2B",
+    "surfaceSecondary": "#F1EEE7",
+    "onSurfaceSecondary": "#4A4745",
+    "surfaceTertiary": "#E7E3DB",
+    "onSurfaceTertiary": "#5C5855",
+    "surfaceInverse": "#2E2C2B",
+    "onSurfaceInverse": "#FAF9F5",
+    "brand": "#C58C73",
+    "brandPrimary": "#C58C73",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#D6A590",
+    "onBrandSecondary": "#2E2C2B",
+    "brandTertiary": "#E6D3C8",
+    "onBrandTertiary": "#634032",
+    "success": "#8F9E7B",
+    "onSuccess": "#FFFFFF",
+    "warning": "#D6AE71",
+    "onWarning": "#FFFFFF",
+    "error": "#B36659",
+    "onError": "#FFFFFF",
+    "border": "#E7E3DB",
+    "borderStrong": "#D6CFC4",
+    "divider": "#E7E3DB"
+  },
+  "typography": {
+    "displayFontFamily": "Cormorant Garamond",
+    "textFontFamily": "Satoshi",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Use magazine-like spacing rhythms with generous vertical breathing room. Let typography, whitespace, and imagery carry the hierarchy. Do not cramp elements.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": 0,
+  "navigation": "bottom_tabs",
+  "icon_set": "Feather",
+  "glassmorphism": {
+    "enabled": false,
+    "do's": [
+      "Avoid glassmorphism for this editorial, flat, tactile-paper feel."
+    ],
+    "dont's": [
+      "No blur effects or heavy glass layers. Rely on solid surface colors, typography, and borders for hierarchy."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-blur",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Home",
+      "purpose": "Provide a personalized greeting, a high-end hero card for AI Face Scan, and today's AM/PM routine checklist.",
+      "states": {
+        "loading": "Centered minimalist spinner with 'Loading your routine...'",
+        "empty": "Illustration of soft minimal shapes, 'Let's build your regimen', 'Start Analysis' CTA.",
+        "error": "Soft text 'We lost connection', 'Retry' CTA."
+      },
+      "layout": "Large editorial greeting title. A prominent, full-width edge-to-edge (minus lg padding) Hero Image Card promoting the Face Scan / Skin Goals. Below the hero, 'Today's Regimen' section showing AM/PM toggles, followed by checklist rows of products to apply. Use surfaceSecondary for uncompleted steps, and subtle brandTertiary for completed."
+    },
+    {
+      "name": "FaceScan",
+      "purpose": "Capture the user's face or provide a clean fallback to the Skincare Quiz.",
+      "states": {
+        "loading": "Overlay with soft scanning animation (subtle pulsing border).",
+        "empty": "Camera viewfinder with face alignment guide.",
+        "error": "'Camera access needed' message with 'Go to Settings' CTA."
+      },
+      "layout": "Full-screen camera view. A bottom drawer overlay (surface) housing the 'Capture' button and a prominent 'Prefer a Quiz?' text-link fallback. If taking quiz, transitions to a one-question-per-screen layout using huge Cormorant Garamond typography and border-only selectable list items."
+    },
+    {
+      "name": "RoutineBuilder",
+      "purpose": "Display recommended products based on budget and allow swiping for alternatives.",
+      "states": {
+        "loading": "Skeleton rows of product shapes.",
+        "empty": "No routine built yet. CTA to scan or take quiz.",
+        "error": "Failed to load recommendations. Retry CTA."
+      },
+      "layout": "Top sticky segmented control or pill list for Budget (Drugstore, Mid-Tier, Luxury). A vertical scroll of regimen steps (1. Cleanser, 2. Toner, 3. Serum). Each step is a card with a product image on the left, name on right, and a 'Swap' outline button. Cards sit on the main surface divided by hairline borders, keeping it editorial."
+    },
+    {
+      "name": "ProductDetail",
+      "purpose": "Showcase product imagery and detail the full ingredient list for full transparency.",
+      "states": {
+        "loading": "Skeleton image and text blocks.",
+        "empty": "Product unavailable.",
+        "error": "Failed to fetch product data."
+      },
+      "layout": "Large square image at the top on a surfaceSecondary background. Title in large serif. A 'Why it fits your skin' text block. Below, an accordion or structured list of 'Ingredients', with active ingredients highlighted via brandTertiary chips or bold text."
+    }
+  ],
+  "images": {
+    "home_hero_scan": {
+      "url": "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzV8MHwxfHNlYXJjaHwyfHx3b21hbiUyMGFwcGx5aW5nJTIwc2tpbmNhcmUlMjBzZXJ1bSUyMGZhY2V8ZW58MHx8fHwxNzg3MjY4NzcxfDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Woman in white robe applying facial mist"
+    },
+    "product_cleanser": {
+      "url": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Elegant yellow cosmetic pump bottle on a mini marble column"
+    },
+    "product_serum": {
+      "url": "https://images.unsplash.com/photo-1748543668676-ea8241cb3886?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjd8MHwxfHNlYXJjaHwxfHxtaW5pbWFsaXN0JTIwc2tpbmNhcmUlMjBwcm9kdWN0JTIwYm90dGxlcyUyMG9uJTIwY2xlYW4lMjBiYWNrZ3JvdW5kfGVufDB8fHx8MTc4NzI2ODc3MXww&ixlib=rb-4.1.0&q=85",
+      "alt": "Skincare product on clean background with leaves"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Adhere strictly to the Editorial Mobile LIGHT personality. This means zero shadows, generous vertical rhythm, and relying on Cormorant Garamond for elegant hierarchy.",
+    "The color palette uses earthy, soft clay tones. ABSOLUTELY NO blues, purples, indigos, or loud neons. Stick to the provided warm off-whites, creams, and muted rust tokens.",
+    "Implement the 'Gradient Scrim' rule for any text placed over the home_hero_scan image (e.g., if there's text overlaid on the hero card). Use a linear gradient from transparent to surfaceInverse (at least 70% opacity at bottom).",
+    "Ensure 'Skincare Quiz' is always offered as a highly visible fallback on the Face Scan screen for users denying camera consent.",
+    "The Budget Selector should be easily accessible on the RoutineBuilder screen (e.g., segmented controls at the top) to instantly filter the routine's product tiers."
+  ]
+}

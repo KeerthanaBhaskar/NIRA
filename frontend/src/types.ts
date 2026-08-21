@@ -1,0 +1,75 @@
+export type Retailer = { name: string; url: string };
+export type SafetyFlags = {
+  pregnancy_safe: boolean;
+  fragrance_free: boolean;
+  alcohol_free: boolean;
+};
+
+export type Product = {
+  id: string;
+  name: string;
+  brand: string;
+  step: string;
+  tier: "drugstore" | "mid" | "luxury";
+  price: number;
+  time_of_day: ("am" | "pm")[];
+  suits: string[];
+  targets: string[];
+  image: string;
+  why_it_fits: string;
+  key_ingredients: string[];
+  ingredients: string[];
+  safety_flags: SafetyFlags;
+  retailers: Retailer[];
+};
+
+export type Profile = {
+  id?: string;
+  device_id?: string;
+  skin_type: string;
+  concerns: string[];
+  sensitivity: string;
+  age_range?: string | null;
+  source: "scan" | "quiz";
+  notes?: string | null;
+  created_at?: string;
+};
+
+export type RoutineResponse = {
+  budget: string;
+  skin_type?: string;
+  concerns?: string[];
+  am: Product[];
+  pm: Product[];
+};
+
+export type SavedRoutine = {
+  device_id: string;
+  budget: string;
+  am_products: string[];
+  pm_products: string[];
+};
+
+export const STEP_LABELS: Record<string, string> = {
+  cleanser: "Cleanser",
+  toner: "Toner",
+  serum: "Serum",
+  moisturizer: "Moisturizer",
+  sunscreen: "Sunscreen",
+};
+
+export const CONCERN_LABELS: Record<string, string> = {
+  acne: "Acne",
+  hyperpigmentation: "Hyperpigmentation",
+  dryness: "Dryness",
+  wrinkles: "Wrinkles",
+  redness: "Redness",
+  oiliness: "Oiliness",
+  dullness: "Dullness",
+  dehydration: "Dehydration",
+  large_pores: "Large Pores",
+  dark_spots: "Dark Spots",
+  texture: "Texture",
+  sun_damage: "Sun Damage",
+  sensitivity: "Sensitivity",
+};

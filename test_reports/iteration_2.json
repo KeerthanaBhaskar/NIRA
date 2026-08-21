@@ -1,0 +1,37 @@
+{
+  "summary": "Iteration 2 (follow-up): validated new safety_flags, retailers, /progress and /reminders. Backend: 18/20 pytest passed. Two failures — (1) REAL BUG: 'alcohol_free' incorrectly reports False for products that contain 'Phenoxyethanol' (safe preservative) because ALCOHOL_DRYING substring 'ethanol' matches inside 'Phenoxyethanol'. Affects many products including cln-cerave-hydrating; (2) LLM /scan flaky — Gemini returned skin_type='unknown' which is outside the accepted enum; backend does not validate/normalize the value. Frontend: product detail shows SAFETY AT A GLANCE + WHERE TO BUY with Amazon/Sephora/Ulta correctly (testIDs safety-badges, retailer-amazon/sephora/ulta). Routine cards render compact safety pills (3 detected). /reminders shows toggle + defaults 8:00 AM / 9:30 PM and gracefully renders permission error banner on web. /progress empty state 'No photos yet' + tapping New photo shows camera permission screen (no crash). BHA product correctly flagged pregnancy_safe=false.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/products/{id}", "issue": "alcohol_free false-positive: substring 'ethanol' in ALCOHOL_DRYING matches 'Phenoxyethanol' (a safe preservative present in most products). Similarly 'isopropyl alcohol' check is fine but 'ethanol' should not be a naked substring. Fix: use token/word-boundary match, or check the ingredient string starts-with / equals the term (e.g., re.search(r'\\b(ethanol|alcohol denat|sd alcohol|isopropyl alcohol)\\b', ing, re.I)).", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/scan", "issue": "Gemini occasionally returns skin_type='unknown' (or other out-of-enum tokens); backend stores the raw value. Add server-side normalization/fallback so response always maps to one of [dry|oily|combination|normal|sensitive]."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "product/[id]", "issues": ["Alcohol-Free pill misleadingly shows 'No alc.' as X for products with only Phenoxyethanol — this is caused by the backend safety flag bug, but users will lose trust. Fix backend first."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/backend_test.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Backend HIGH: fix _safety_flags in /app/backend/catalog.py — replace substring `any(a in joined for a in ALCOHOL_DRYING)` with a per-ingredient word-boundary/tokenized match so 'ethanol' does not match 'Phenoxyethanol'. Same treatment recommended for PREGNANCY_UNSAFE (currently 'arbutin' could match e.g. 'D-Arbutin' — acceptable — but 'kojic acid' etc. are token-level so lower risk). Add unit tests for Phenoxyethanol → alcohol_free=True, and re-verify Salicylic Acid still yields pregnancy_safe=False.",
+    "Backend MINOR: in /api/scan, clamp parsed 'skin_type' to the allowed enum (fallback to 'normal') and same for 'sensitivity'.",
+    "Frontend nice-to-have: after fixing backend, add a testID to each concern option on quiz Q4 for '25 – 34' etc (en-dash usage is fine but a testID would make automation robust)."
+  ],
+  "critical_code_review_comments": [
+    "catalog.py `_safety_flags` uses simple `substring in joined_string` which is unsafe — 'ethanol' ⊂ 'Phenoxyethanol'. Use per-ingredient lowercased equality/startswith/word-boundary.",
+    "server.py /scan does not validate LLM output against the accepted enums even though the system prompt asks for it. Persisted profile can therefore contain unexpected skin_type values.",
+    "progress.tsx stores raw base64 photos in AsyncStorage (KEY='aura_progress_photos_v1'). This will blow past AsyncStorage size limits after ~10 photos. Consider FileSystem or expo-file-system with URIs."
+  ],
+  "updated_files": ["/app/backend/tests/backend_test.py", "/app/test_reports/iteration_2.json"],
+  "success_rate": {"backend": "90% (18/20 — 1 real bug, 1 flaky LLM)", "frontend": "100% of new-feature flows exercised (product detail safety+retailers, routine compact badges, /progress empty + permission fallback, /reminders toggle + defaults + perm error banner)"},
+  "seed_data_creation": "TEST_ prefixed profiles created via /api/quiz and /api/scan (safe to leave; delete with device_id starting 'TEST_').",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "After main agent fixes the ethanol substring bug, re-run pytest and re-verify /product/cln-cerave-hydrating shows Alcohol-Free=YES pill. All frontend flows are working. Quiz Q4 uses en-dash '25 – 34' — automation should match with regex or use a testID once added.",
+  "rca_of_issue": "catalog._safety_flags joins all ingredient strings and searches for substrings. The term 'ethanol' (a drying alcohol) is a substring of 'Phenoxyethanol' (a benign preservative present in almost every product), so alcohol_free is falsely reported as false. Repro: GET /api/products/cln-cerave-hydrating → safety_flags.alcohol_free == false, while the ingredient list contains no drying alcohol. Fix: iterate per-ingredient and compare lowercased ingredient tokens with startswith/equals or use regex word boundaries."
+}
