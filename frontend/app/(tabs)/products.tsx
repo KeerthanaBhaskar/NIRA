@@ -8,7 +8,7 @@ import { theme, typography } from "@/src/theme";
 import { api } from "@/src/api";
 import type { Product } from "@/src/types";
 import { STEP_LABELS } from "@/src/types";
-import { loadRegion } from "@/src/region-store";
+import { loadRegion, formatPrice } from "@/src/region-store";
 
 const STEPS = ["all", "cleanser", "toner", "serum", "moisturizer", "sunscreen"];
 const TIERS = [
@@ -84,7 +84,7 @@ export default function Products() {
             <Text style={styles.gridStep}>{STEP_LABELS[item.step] || item.step}</Text>
             <Text style={styles.gridName} numberOfLines={2}>{item.name}</Text>
             <Text style={styles.gridBrand}>{item.brand}</Text>
-            <Text style={styles.gridPrice}>${item.price}</Text>
+            <Text style={styles.gridPrice}>{formatPrice(item)}</Text>
           </Pressable>
         )}
       />

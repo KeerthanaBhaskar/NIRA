@@ -14,7 +14,7 @@ import SafetyBadges from "@/src/components/SafetyBadges";
 import {
   loadBudget, saveBudget, loadOverrides, setOverride, clearOverride, applyOverrides,
 } from "@/src/routine-store";
-import { loadRegion } from "@/src/region-store";
+import { loadRegion, fetchRegions, formatPrice, convertUsdTo, convertLocalToUsd, currencySymbol } from "@/src/region-store";
 
 const PRESETS = [
   { key: "drugstore", label: "Drugstore", max: 100 },
@@ -22,14 +22,15 @@ const PRESETS = [
   { key: "luxury", label: "Luxury", max: 500 },
 ] as const;
 
-const MIN_BUDGET = 40;
-const MAX_BUDGET = 700;
-const BUDGET_STEP = 10;
+// Slider bounds in USD; converted to local currency for display.
+const MIN_BUDGET_USD = 40;
+const MAX_BUDGET_USD = 700;
+const BUDGET_STEP_USD = 10;
 
 export default function RoutineScreen() {
   const router = useRouter();
   const [mode, setMode] = useState<"am" | "pm">("am");
-  const [maxBudget, setMaxBudget] = useState<number>(250);
+  const [maxBudget, setMaxBudget] = useState<number>(250); // USD internally
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [routine, setRoutine] = useState<RoutineResponse | null>(null);
@@ -40,6 +41,8 @@ export default function RoutineScreen() {
   const [swapChoices, setSwapChoices] = useState<Product[]>([]);
   const [swapLoading, setSwapLoading] = useState(false);
   const [region, setRegion] = useState<string>("US");
+  const [currency, setCurrency] = useState<string>("USD");
+  const [symbol, setSymbol] = useState<string>("$");
 
   const load = useCallback(async (budget: number, overr?: RoutineOverrides, reg?: string) => {
     const id = await getDeviceId();
@@ -63,9 +66,14 @@ export default function RoutineScreen() {
   useFocusEffect(
     useCallback(() => {
       (async () => {
-        const [b, ov, reg] = await Promise.all([loadBudget(), loadOverrides(), loadRegion()]);
+        const [b, ov, reg, regions] = await Promise.all([loadBudget(), loadOverrides(), loadRegion(), fetchRegions()]);
         setOverridesState(ov);
         setRegion(reg);
+        const meta = regions.find((r) => r.code === reg);
+        if (meta) {
+          setCurrency(meta.currency);
+          setSymbol(meta.currency_symbol || currencySymbol(meta.currency));
+        }
         const bud = b.mode === "custom" ? (b.max || 250) : (PRESETS.find(p => p.key === b.tier)?.max || 250);
         setMaxBudget(bud);
         load(bud, ov, reg);
@@ -73,8 +81,10 @@ export default function RoutineScreen() {
     }, [load])
   );
 
-  const onSlideEnd = async (v: number) => {
-    const rounded = Math.round(v / BUDGET_STEP) * BUDGET_STEP;
+  const onSlideEnd = async (localValue: number) => {
+    // The slider works in local currency; convert to USD before saving.
+    const usd = convertLocalToUsd(currency, localValue);
+    const rounded = Math.max(MIN_BUDGET_USD, Math.round(usd / BUDGET_STEP_USD) * BUDGET_STEP_USD);
     setMaxBudget(rounded);
     await saveBudget({ mode: "custom", max: rounded });
     setLoading(true);
@@ -123,11 +133,14 @@ export default function RoutineScreen() {
   const items = mode === "am" ? amProducts : pmProducts;
   const total = useMemo(() => {
     const seen = new Map<string, number>();
-    [...amProducts, ...pmProducts].forEach((p) => seen.set(p.id, p.price));
+    [...amProducts, ...pmProducts].forEach((p) => seen.set(p.id, p.price_local ?? p.price));
     return Array.from(seen.values()).reduce((s, v) => s + v, 0);
   }, [amProducts, pmProducts]);
 
-  const overBudget = total > maxBudget;
+  const displayMaxBudget = convertUsdTo(currency, maxBudget);
+  const sliderMin = convertUsdTo(currency, MIN_BUDGET_USD);
+  const sliderMax = convertUsdTo(currency, MAX_BUDGET_USD);
+  const overBudget = total > displayMaxBudget;
 
   return (
     <SafeAreaView style={styles.root} edges={["top"]} testID="routine-screen">
@@ -139,31 +152,30 @@ export default function RoutineScreen() {
           <View style={styles.budgetRow}>
             <View>
               <Text style={styles.budgetLabel}>Cap</Text>
-              <Text style={styles.budgetValue} testID="routine-max-budget">${maxBudget}</Text>
+              <Text style={styles.budgetValue} testID="routine-max-budget">{symbol}{displayMaxBudget.toLocaleString()}</Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
               <Text style={styles.budgetLabel}>Est. total</Text>
               <Text style={[styles.budgetValue, overBudget && { color: theme.color.error }]} testID="routine-total">
-                ${total}
+                {symbol}{total.toLocaleString()}
               </Text>
             </View>
           </View>
           <Slider
             testID="routine-budget-slider"
             style={styles.slider}
-            minimumValue={MIN_BUDGET}
-            maximumValue={MAX_BUDGET}
-            step={BUDGET_STEP}
-            value={maxBudget}
+            minimumValue={sliderMin}
+            maximumValue={sliderMax}
+            step={Math.max(1, Math.round(sliderMax / 60))}
+            value={displayMaxBudget}
             minimumTrackTintColor={theme.color.brand}
             maximumTrackTintColor={theme.color.surfaceTertiary}
             thumbTintColor={theme.color.surfaceInverse}
-            onValueChange={(v) => setMaxBudget(Math.round(v / BUDGET_STEP) * BUDGET_STEP)}
             onSlidingComplete={onSlideEnd}
           />
           <View style={styles.sliderMinMax}>
-            <Text style={styles.sliderMinMaxTxt}>${MIN_BUDGET}</Text>
-            <Text style={styles.sliderMinMaxTxt}>${MAX_BUDGET}+</Text>
+            <Text style={styles.sliderMinMaxTxt}>{symbol}{sliderMin.toLocaleString()}</Text>
+            <Text style={styles.sliderMinMaxTxt}>{symbol}{sliderMax.toLocaleString()}+</Text>
           </View>
         </View>
 
@@ -174,6 +186,7 @@ export default function RoutineScreen() {
         >
           {PRESETS.map((b) => {
             const active = maxBudget === b.max;
+            const localMax = convertUsdTo(currency, b.max);
             return (
               <Pressable
                 key={b.key}
@@ -182,7 +195,7 @@ export default function RoutineScreen() {
                 style={[styles.presetChip, active && styles.presetChipActive]}
               >
                 <Text style={[styles.presetLabel, active && styles.presetLabelActive]}>{b.label}</Text>
-                <Text style={[styles.presetPrice, active && styles.presetPriceActive]}>${b.max}</Text>
+                <Text style={[styles.presetPrice, active && styles.presetPriceActive]}>{symbol}{localMax.toLocaleString()}</Text>
               </Pressable>
             );
           })}
@@ -271,7 +284,7 @@ export default function RoutineScreen() {
                     <View style={{ flex: 1 }}>
                       <View style={styles.swapMeta}>
                         <Text style={styles.swapTier}>{item.tier.toUpperCase()}</Text>
-                        <Text style={styles.swapPrice}>${item.price}</Text>
+                        <Text style={styles.swapPrice}>{formatPrice(item)}</Text>
                       </View>
                       <Text style={styles.swapName} numberOfLines={1}>{item.name}</Text>
                       <Text style={styles.swapBrand}>{item.brand}</Text>
@@ -328,7 +341,7 @@ function RoutineCard({
         <Image source={product.image} style={styles.cardImg} contentFit="cover" />
         <View style={{ flex: 1 }}>
           <Text style={styles.cardName}>{product.name}</Text>
-          <Text style={styles.cardBrand}>{product.brand} · ${product.price}</Text>
+          <Text style={styles.cardBrand}>{product.brand} · {formatPrice(product)}</Text>
           <View style={styles.ingRow}>
             {product.key_ingredients.slice(0, 3).map((ing) => (
               <View key={ing} style={styles.ingChip}>

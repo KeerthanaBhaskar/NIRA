@@ -12,7 +12,7 @@ import { STEP_LABELS } from "@/src/types";
 import SafetyBadges from "@/src/components/SafetyBadges";
 import RetailerLinks from "@/src/components/RetailerLinks";
 import IngredientSheet from "@/src/components/IngredientSheet";
-import { loadRegion } from "@/src/region-store";
+import { loadRegion, formatPrice } from "@/src/region-store";
 
 export default function ProductDetail() {
   const { id, swap } = useLocalSearchParams<{ id: string; swap?: string }>();
@@ -63,7 +63,7 @@ export default function ProductDetail() {
           <Text style={styles.brand}>{product.brand}</Text>
           <Text style={styles.name}>{product.name}</Text>
           <View style={styles.metaRow}>
-            <Text style={styles.price}>${product.price}</Text>
+            <Text style={styles.price}>{formatPrice(product)}</Text>
             <View style={styles.tierChip}>
               <Text style={styles.tierChipTxt}>{product.tier.toUpperCase()}</Text>
             </View>
@@ -142,7 +142,7 @@ export default function ProductDetail() {
                   <Image source={a.image} style={styles.altImg} contentFit="cover" />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.altName} numberOfLines={1}>{a.name}</Text>
-                    <Text style={styles.altBrand}>{a.brand} · ${a.price}</Text>
+                    <Text style={styles.altBrand}>{a.brand} · {formatPrice(a)}</Text>
                   </View>
                   <Feather name="arrow-right" size={16} color={theme.color.muted} />
                 </Pressable>

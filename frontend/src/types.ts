@@ -12,6 +12,9 @@ export type Product = {
   step: string;
   tier: "drugstore" | "mid" | "luxury";
   price: number;
+  price_local?: number;
+  currency?: string;
+  currency_symbol?: string;
   time_of_day: ("am" | "pm")[];
   suits: string[];
   targets: string[];

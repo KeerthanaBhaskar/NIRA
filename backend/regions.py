@@ -15,6 +15,8 @@ REGIONS = {
         "label": "United States",
         "flag": "🇺🇸",
         "currency": "USD",
+        "currency_symbol": "$",
+        "fx_from_usd": 1.0,
         "amazon_domain": "amazon.com",
         "tag_env": "AMAZON_TAG_US",
         "extras": [
@@ -26,6 +28,8 @@ REGIONS = {
         "label": "India",
         "flag": "🇮🇳",
         "currency": "INR",
+        "currency_symbol": "₹",
+        "fx_from_usd": 83.0,
         "amazon_domain": "amazon.in",
         "tag_env": "AMAZON_TAG_IN",
         "extras": [
@@ -37,6 +41,8 @@ REGIONS = {
         "label": "United Kingdom",
         "flag": "🇬🇧",
         "currency": "GBP",
+        "currency_symbol": "£",
+        "fx_from_usd": 0.79,
         "amazon_domain": "amazon.co.uk",
         "tag_env": "AMAZON_TAG_UK",
         "extras": [
@@ -48,6 +54,8 @@ REGIONS = {
         "label": "Australia",
         "flag": "🇦🇺",
         "currency": "AUD",
+        "currency_symbol": "A$",
+        "fx_from_usd": 1.52,
         "amazon_domain": "amazon.com.au",
         "tag_env": "AMAZON_TAG_AU",
         "extras": [
@@ -59,6 +67,8 @@ REGIONS = {
         "label": "Germany",
         "flag": "🇩🇪",
         "currency": "EUR",
+        "currency_symbol": "€",
+        "fx_from_usd": 0.92,
         "amazon_domain": "amazon.de",
         "tag_env": "AMAZON_TAG_DE",
         "extras": [
@@ -70,6 +80,8 @@ REGIONS = {
         "label": "Canada",
         "flag": "🇨🇦",
         "currency": "CAD",
+        "currency_symbol": "C$",
+        "fx_from_usd": 1.36,
         "amazon_domain": "amazon.ca",
         "tag_env": "AMAZON_TAG_CA",
         "extras": [
@@ -80,11 +92,55 @@ REGIONS = {
 }
 
 
+# ISO country codes → app region. Used for auto-detection.
+COUNTRY_TO_REGION = {
+    "US": "US", "CA": "CA", "IN": "IN",
+    "GB": "UK", "UK": "UK", "IE": "UK",
+    "AU": "AU", "NZ": "AU",
+    "DE": "DE", "AT": "DE", "CH": "DE",
+    "FR": "DE", "IT": "DE", "ES": "DE", "NL": "DE", "BE": "DE",
+}
+
+
 def list_regions():
     return [
-        {"code": code, "label": r["label"], "flag": r["flag"], "currency": r["currency"]}
+        {
+            "code": code,
+            "label": r["label"],
+            "flag": r["flag"],
+            "currency": r["currency"],
+            "currency_symbol": r["currency_symbol"],
+        }
         for code, r in REGIONS.items()
     ]
+
+
+def region_meta(code: str):
+    code = normalize_region(code)
+    r = REGIONS[code]
+    return {
+        "code": code,
+        "label": r["label"],
+        "flag": r["flag"],
+        "currency": r["currency"],
+        "currency_symbol": r["currency_symbol"],
+        "fx_from_usd": r["fx_from_usd"],
+    }
+
+
+def convert_price(usd: float, region: str) -> int:
+    r = REGIONS[normalize_region(region)]
+    local = usd * r["fx_from_usd"]
+    if r["currency"] == "INR":
+        # round to nearest 10 for tidier prices
+        return int(round(local / 10.0) * 10)
+    return int(round(local))
+
+
+def resolve_country_region(country_code: str) -> str:
+    if not country_code:
+        return "US"
+    return COUNTRY_TO_REGION.get(country_code.upper(), "US")
 
 
 def normalize_region(code):

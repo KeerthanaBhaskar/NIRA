@@ -444,3 +444,80 @@ class TestIngredientExplain:
         assert r.status_code == 200
         assert "_id" not in r.json()
 
+
+
+# ---------- Iteration 6b: price_local + currency (this iteration) ----------
+class TestRegionPricing:
+    """Verify per-region price_local + currency + currency_symbol shape and math."""
+
+    def test_us_price_local_equals_usd_price(self):
+        r = requests.get(f"{API}/products/cln-cerave-hydrating", params={"region": "US"})
+        assert r.status_code == 200
+        p = r.json()
+        assert p["currency"] == "USD"
+        assert p["currency_symbol"] == "$"
+        assert p["price_local"] == p["price"]
+
+    def test_in_price_local_rounded_to_10_and_symbol(self):
+        # price=15 USD * 83 = 1245 -> banker-rounded to nearest 10 (1240 or 1250)
+        r = requests.get(f"{API}/products/cln-cerave-hydrating", params={"region": "IN"})
+        p = r.json()
+        assert p["currency"] == "INR"
+        assert p["currency_symbol"] == "\u20b9"  # ₹
+        assert p["price_local"] in (1240, 1250)
+        assert p["price_local"] % 10 == 0
+        amazon = next(x for x in p["retailers"] if x["name"] == "Amazon")
+        assert "amazon.in" in amazon["url"]
+        assert "tag=keerthanabhas-20" in amazon["url"]
+
+    def test_uk_price_local_gbp(self):
+        # price=15 USD * 0.79 = 11.85 -> round = 12
+        r = requests.get(f"{API}/products/cln-cerave-hydrating", params={"region": "UK"})
+        p = r.json()
+        assert p["currency"] == "GBP"
+        assert p["currency_symbol"] == "\u00a3"  # £
+        assert p["price_local"] == 12
+
+    def test_au_products_list_has_price_local(self):
+        r = requests.get(f"{API}/products", params={"region": "AU"})
+        assert r.status_code == 200
+        assert r.json()["region"] == "AU"
+        prods = r.json()["products"]
+        assert len(prods) > 0
+        for p in prods:
+            assert p["currency"] == "AUD"
+            assert p["currency_symbol"] == "A$"
+            assert isinstance(p["price_local"], int)
+            # 1.52 fx rate
+            assert p["price_local"] == round(p["price"] * 1.52)
+
+    def test_de_and_ca_symbols(self):
+        r_de = requests.get(f"{API}/products/cln-cerave-hydrating", params={"region": "DE"}).json()
+        assert r_de["currency"] == "EUR" and r_de["currency_symbol"] == "\u20ac"
+        r_ca = requests.get(f"{API}/products/cln-cerave-hydrating", params={"region": "CA"}).json()
+        assert r_ca["currency"] == "CAD" and r_ca["currency_symbol"] == "C$"
+
+    def test_routine_in_products_have_price_local(self):
+        did = f"TEST_priced_{uuid.uuid4()}"
+        requests.post(f"{API}/quiz", json={
+            "device_id": did, "skin_type": "combination",
+            "concerns": ["acne"], "sensitivity": "low"
+        })
+        r = requests.post(f"{API}/routine", json={
+            "device_id": did, "max_budget": 200, "region": "IN"
+        })
+        assert r.status_code == 200
+        data = r.json()
+        assert data["region"] == "IN"
+        for p in data["am"] + data["pm"]:
+            assert p["currency"] == "INR"
+            assert p["currency_symbol"] == "\u20b9"
+            assert isinstance(p["price_local"], int)
+            assert p["price_local"] % 10 == 0
+
+    def test_alternatives_carry_price_local(self):
+        r = requests.get(f"{API}/products/cln-cerave-hydrating/alternatives", params={"region": "IN"})
+        assert r.status_code == 200
+        for a in r.json()["alternatives"]:
+            assert a["currency"] == "INR"
+            assert "price_local" in a

@@ -5,7 +5,7 @@ also carries retailer_links for affiliate revenue."""
 import os
 import re
 
-from regions import retailers_for, normalize_region
+from regions import retailers_for, normalize_region, convert_price, region_meta
 
 # --- Ingredient safety helpers ---
 PREGNANCY_UNSAFE = {
@@ -397,7 +397,14 @@ _BASE_PRODUCTS = [_base_product(p) for p in _RAW_PRODUCTS]
 
 
 def _with_retailers(p, region):
-    return {**p, "retailers": _retailers(f"{p['brand']} {p['name']}", region)}
+    meta = region_meta(region)
+    return {
+        **p,
+        "price_local": convert_price(p["price"], region),
+        "currency": meta["currency"],
+        "currency_symbol": meta["currency_symbol"],
+        "retailers": _retailers(f"{p['brand']} {p['name']}", region),
+    }
 
 
 def get_all_products(region: str = "US"):
