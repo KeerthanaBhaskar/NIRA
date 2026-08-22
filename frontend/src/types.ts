@@ -37,10 +37,17 @@ export type Profile = {
 
 export type RoutineResponse = {
   budget: string;
+  max_budget?: number;
+  estimated_total?: number;
   skin_type?: string;
   concerns?: string[];
   am: Product[];
   pm: Product[];
+};
+
+export type RoutineOverrides = {
+  am: Record<string, string>; // step -> productId
+  pm: Record<string, string>;
 };
 
 export type SavedRoutine = {

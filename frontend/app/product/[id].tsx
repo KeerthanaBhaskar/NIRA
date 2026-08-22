@@ -11,6 +11,8 @@ import type { Product } from "@/src/types";
 import { STEP_LABELS } from "@/src/types";
 import SafetyBadges from "@/src/components/SafetyBadges";
 import RetailerLinks from "@/src/components/RetailerLinks";
+import IngredientSheet from "@/src/components/IngredientSheet";
+import { loadRegion } from "@/src/region-store";
 
 export default function ProductDetail() {
   const { id, swap } = useLocalSearchParams<{ id: string; swap?: string }>();
@@ -18,12 +20,15 @@ export default function ProductDetail() {
   const [product, setProduct] = useState<Product | null>(null);
   const [alts, setAlts] = useState<Product[]>([]);
   const [showAll, setShowAll] = useState(false);
+  const [selectedIngredient, setSelectedIngredient] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
-    const p = await api<Product>(`/products/${id}`);
+    const region = await loadRegion();
+    const suffix = `?region=${encodeURIComponent(region)}`;
+    const p = await api<Product>(`/products/${id}${suffix}`);
     setProduct(p);
-    const a = await api<{ alternatives: Product[] }>(`/products/${id}/alternatives`);
+    const a = await api<{ alternatives: Product[] }>(`/products/${id}/alternatives${suffix}`);
     setAlts(a.alternatives);
   }, [id]);
 
@@ -84,21 +89,34 @@ export default function ProductDetail() {
             <Text style={styles.sectionLabel}>KEY ACTIVES</Text>
             <View style={styles.keyRow}>
               {product.key_ingredients.map((k) => (
-                <View key={k} style={styles.keyChip}>
+                <Pressable
+                  key={k}
+                  testID={`ing-key-${k}`}
+                  onPress={() => setSelectedIngredient(k)}
+                  style={styles.keyChip}
+                >
                   <Text style={styles.keyChipTxt}>{k}</Text>
-                </View>
+                  <Feather name="info" size={11} color={theme.color.onBrandTertiary} />
+                </Pressable>
               ))}
             </View>
+            <Text style={styles.tapHint}>Tap any ingredient for a plain-English breakdown.</Text>
           </View>
 
           <View style={styles.section}>
             <Text style={styles.sectionLabel}>FULL INGREDIENT LIST</Text>
             <View style={styles.ingList}>
               {shownIngs.map((ing, i) => (
-                <View key={ing + i} style={styles.ingRow}>
+                <Pressable
+                  key={ing + i}
+                  testID={`ing-row-${i}`}
+                  onPress={() => setSelectedIngredient(ing)}
+                  style={styles.ingRow}
+                >
                   <Text style={styles.ingNum}>{String(i + 1).padStart(2, "0")}</Text>
                   <Text style={styles.ingName}>{ing}</Text>
-                </View>
+                  <Feather name="chevron-right" size={14} color={theme.color.muted} />
+                </Pressable>
               ))}
             </View>
             {product.ingredients.length > 8 && (
@@ -146,6 +164,12 @@ export default function ProductDetail() {
           <View style={{ height: theme.space.xxxl }} />
         </View>
       </ScrollView>
+
+      <IngredientSheet
+        visible={!!selectedIngredient}
+        ingredient={selectedIngredient}
+        onClose={() => setSelectedIngredient(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -202,14 +226,25 @@ const styles = StyleSheet.create({
   why: { ...typography.bodyLg, color: theme.color.onSurface, lineHeight: 24 },
   keyRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   keyChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: theme.radius.pill,
     backgroundColor: theme.color.brandTertiary,
   },
   keyChipTxt: { color: theme.color.onBrandTertiary, fontSize: 12, fontWeight: "600" },
-  ingList: { gap: 8 },
-  ingRow: { flexDirection: "row", gap: theme.space.md, alignItems: "flex-start" },
+  tapHint: { marginTop: theme.space.sm, fontSize: 12, color: theme.color.muted, fontStyle: "italic" },
+  ingList: { gap: 4 },
+  ingRow: {
+    flexDirection: "row",
+    gap: theme.space.md,
+    alignItems: "center",
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.color.divider,
+  },
   ingNum: { fontFamily: theme.font.serif, fontSize: 13, color: theme.color.muted, width: 26 },
   ingName: { fontSize: 14, color: theme.color.onSurface, flex: 1, lineHeight: 20 },
   toggleAll: {

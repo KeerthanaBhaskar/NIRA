@@ -209,6 +209,78 @@ class TestRoutine:
         steps = [p["step"] for p in data["am"]]
         assert "sunscreen" in steps
 
+    def test_tier_routine_includes_estimated_total(self, device_id):
+        # Iteration 3: /routine response now always includes estimated_total.
+        r = requests.post(f"{API}/routine", json={"device_id": device_id, "budget": "mid"})
+        data = r.json()
+        assert "estimated_total" in data and isinstance(data["estimated_total"], int)
+        # sum of unique products across am+pm
+        seen = {}
+        for p in data["am"] + data["pm"]:
+            seen[p["id"]] = p["price"]
+        assert data["estimated_total"] == sum(seen.values())
+
+
+# ---------- Iteration 3: max_budget slider ----------
+class TestRoutineMaxBudget:
+    @pytest.fixture(scope="class")
+    def budget_device(self):
+        did = f"TEST_budget_{uuid.uuid4()}"
+        # seed a profile
+        requests.post(f"{API}/quiz", json={
+            "device_id": did, "skin_type": "combination",
+            "concerns": ["acne", "hyperpigmentation"], "sensitivity": "low"
+        })
+        return did
+
+    def test_custom_budget_60_low(self, budget_device):
+        r = requests.post(f"{API}/routine", json={"device_id": budget_device, "max_budget": 60})
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert data["budget"] == "custom"
+        assert data["max_budget"] == 60
+        assert data["estimated_total"] <= 120, f"total {data['estimated_total']} way over 60"
+
+    def test_custom_budget_200_moderate(self, budget_device):
+        r = requests.post(f"{API}/routine", json={"device_id": budget_device, "max_budget": 200})
+        data = r.json()
+        assert data["budget"] == "custom"
+        assert data["max_budget"] == 200
+        # should reasonably fit under 200 (some overshoot allowed only if unavoidable)
+        assert data["estimated_total"] <= 230
+        # sanity: 9 steps -> some products picked
+        assert len(data["am"]) >= 4 and len(data["pm"]) >= 3
+
+    def test_custom_budget_600_higher(self, budget_device):
+        r = requests.post(f"{API}/routine", json={"device_id": budget_device, "max_budget": 600})
+        data = r.json()
+        assert data["budget"] == "custom"
+        assert data["max_budget"] == 600
+        assert data["estimated_total"] <= 600
+
+    def test_estimated_total_matches_unique_sum(self, budget_device):
+        r = requests.post(f"{API}/routine", json={"device_id": budget_device, "max_budget": 250})
+        data = r.json()
+        seen = {}
+        for p in data["am"] + data["pm"]:
+            seen[p["id"]] = p["price"]
+        assert data["estimated_total"] == sum(seen.values())
+
+    def test_budget_scales_up_with_budget(self, budget_device):
+        r_low = requests.post(f"{API}/routine", json={"device_id": budget_device, "max_budget": 60}).json()
+        r_hi = requests.post(f"{API}/routine", json={"device_id": budget_device, "max_budget": 600}).json()
+        assert r_hi["estimated_total"] >= r_low["estimated_total"]
+
+    def test_products_step_time_filter_for_swap(self):
+        # Swap sheet: GET /api/products?step=cleanser&time_of_day=am
+        r = requests.get(f"{API}/products", params={"step": "cleanser", "time_of_day": "am"})
+        assert r.status_code == 200
+        prods = r.json()["products"]
+        assert len(prods) >= 2
+        for p in prods:
+            assert p["step"] == "cleanser"
+            assert "am" in p["time_of_day"]
+
 
 # ---------- Scan (Gemini) ----------
 class TestScan:
@@ -229,3 +301,146 @@ class TestScan:
         g = requests.get(f"{API}/profile/{did}")
         assert g.status_code == 200
         assert g.json()["source"] == "scan"
+
+# ---------- Iteration 5: Amazon affiliate tag + Ingredient Deep Dive ----------
+class TestAffiliateTag:
+    def test_amazon_url_carries_env_tag(self):
+        # /app/backend/.env sets AMAZON_TAG_US=AMAZON_AFFILIATE_TAG=keerthanabhas-20
+        r = requests.get(f"{API}/products/srm-ordinary-niacinamide")
+        assert r.status_code == 200
+        p = r.json()
+        amazon = next((x for x in p["retailers"] if x["name"] == "Amazon"), None)
+        assert amazon is not None
+        assert "tag=keerthanabhas-20" in amazon["url"], amazon["url"]
+        assert amazon["url"].startswith("https://www.amazon.com/s?k=")
+
+    def test_all_products_have_amazon_tag(self):
+        r = requests.get(f"{API}/products")
+        for p in r.json()["products"]:
+            amazon = next((x for x in p["retailers"] if x["name"] == "Amazon"), None)
+            assert amazon is not None
+            assert "tag=" in amazon["url"]
+
+
+# ---------- Iteration 6: Multi-region ----------
+REGION_EXPECTATIONS = {
+    "US": ("amazon.com", {"Sephora", "Ulta"}),
+    "IN": ("amazon.in", {"Nykaa", "Tira"}),
+    "UK": ("amazon.co.uk", {"Boots", "Cult Beauty"}),
+    "AU": ("amazon.com.au", {"Adore Beauty", "Chemist Warehouse"}),
+    "DE": ("amazon.de", {"Douglas", "Flaconi"}),
+    "CA": ("amazon.ca", {"Sephora", "Shoppers Drug Mart"}),
+}
+
+
+class TestRegions:
+    def test_list_regions(self):
+        r = requests.get(f"{API}/regions")
+        assert r.status_code == 200
+        regions = r.json()["regions"]
+        codes = {x["code"] for x in regions}
+        assert codes == {"US", "IN", "UK", "AU", "DE", "CA"}
+        for r_ in regions:
+            for k in ("code", "label", "flag", "currency"):
+                assert k in r_ and r_[k]
+
+    @pytest.mark.parametrize("region,expected", list(REGION_EXPECTATIONS.items()))
+    def test_product_region_retailers(self, region, expected):
+        domain, extras = expected
+        r = requests.get(f"{API}/products/srm-ordinary-niacinamide", params={"region": region})
+        assert r.status_code == 200
+        rets = r.json()["retailers"]
+        names = [x["name"] for x in rets]
+        amazon = next(x for x in rets if x["name"] == "Amazon")
+        assert f"www.{domain}/s?k=" in amazon["url"], amazon["url"]
+        # per-region tag empty (except US) → falls back to keerthanabhas-20
+        assert "tag=keerthanabhas-20" in amazon["url"], amazon["url"]
+        assert set(names) - {"Amazon"} == extras
+
+    def test_bogus_region_falls_back_to_us(self):
+        r = requests.get(f"{API}/products/srm-ordinary-niacinamide", params={"region": "BOGUS"})
+        assert r.status_code == 200
+        rets = r.json()["retailers"]
+        amazon = next(x for x in rets if x["name"] == "Amazon")
+        assert "www.amazon.com/s?k=" in amazon["url"]
+        names = {x["name"] for x in rets}
+        assert {"Sephora", "Ulta"}.issubset(names)
+
+    def test_alternatives_carry_region(self):
+        r = requests.get(f"{API}/products/srm-ordinary-niacinamide/alternatives", params={"region": "IN"})
+        assert r.status_code == 200
+        alts = r.json()["alternatives"]
+        assert len(alts) >= 1
+        for a in alts:
+            amazon = next(x for x in a["retailers"] if x["name"] == "Amazon")
+            assert "amazon.in" in amazon["url"], amazon["url"]
+            names = {x["name"] for x in a["retailers"]}
+            assert {"Nykaa", "Tira"}.issubset(names)
+
+    def test_routine_region_in(self):
+        did = f"TEST_region_{uuid.uuid4()}"
+        requests.post(f"{API}/quiz", json={
+            "device_id": did, "skin_type": "combination",
+            "concerns": ["acne"], "sensitivity": "low"
+        })
+        r = requests.post(f"{API}/routine", json={
+            "device_id": did, "max_budget": 200, "region": "IN"
+        })
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert data["region"] == "IN"
+        assert data["max_budget"] == 200
+        for p in data["am"] + data["pm"]:
+            amazon = next(x for x in p["retailers"] if x["name"] == "Amazon")
+            assert "amazon.in" in amazon["url"], amazon["url"]
+            names = {x["name"] for x in p["retailers"]}
+            assert {"Nykaa", "Tira"}.issubset(names)
+
+
+class TestIngredientExplain:
+    def test_explain_niacinamide(self):
+        r = requests.post(f"{API}/ingredient/explain", json={"ingredient": "Niacinamide"}, timeout=60)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        # shape
+        for k in ("ingredient", "summary", "what_it_does", "good_for", "watch_outs", "category", "cached_at", "key"):
+            assert k in data, f"missing key {k}: {data}"
+        assert "_id" not in data
+        assert data["key"] == "niacinamide"
+        assert data["ingredient"].lower().startswith("niacinamide")
+        assert isinstance(data["summary"], str) and len(data["summary"]) > 5
+        assert isinstance(data["what_it_does"], str) and len(data["what_it_does"]) > 5
+        assert isinstance(data["good_for"], list)
+        assert isinstance(data["watch_outs"], str)
+        assert isinstance(data["category"], str) and len(data["category"]) > 0
+
+    def test_explain_cache_returns_same_cached_at(self):
+        # First call may hit LLM or cache (depends on prior run). Second call must match.
+        r1 = requests.post(f"{API}/ingredient/explain", json={"ingredient": "Niacinamide"}, timeout=60)
+        assert r1.status_code == 200
+        first_cached_at = r1.json()["cached_at"]
+        r2 = requests.post(f"{API}/ingredient/explain", json={"ingredient": "Niacinamide"}, timeout=15)
+        assert r2.status_code == 200
+        assert r2.json()["cached_at"] == first_cached_at, "Second call should be served from Mongo cache"
+
+    def test_explain_case_insensitive_cache_key(self):
+        r1 = requests.post(f"{API}/ingredient/explain", json={"ingredient": "Hyaluronic Acid"}, timeout=60)
+        assert r1.status_code == 200
+        r2 = requests.post(f"{API}/ingredient/explain", json={"ingredient": "hyaluronic acid"}, timeout=15)
+        assert r2.status_code == 200
+        assert r1.json()["cached_at"] == r2.json()["cached_at"]
+        assert r1.json()["key"] == "hyaluronic acid"
+
+    def test_explain_empty_ingredient_400(self):
+        r = requests.post(f"{API}/ingredient/explain", json={"ingredient": ""})
+        assert r.status_code == 400
+
+    def test_explain_whitespace_only_400(self):
+        r = requests.post(f"{API}/ingredient/explain", json={"ingredient": "   "})
+        assert r.status_code == 400
+
+    def test_explain_no_id_leak(self):
+        r = requests.post(f"{API}/ingredient/explain", json={"ingredient": "Glycerin"}, timeout=60)
+        assert r.status_code == 200
+        assert "_id" not in r.json()
+

@@ -9,15 +9,19 @@ import { api, getDeviceId } from "@/src/api";
 import { storage } from "@/src/storage";
 import type { Profile } from "@/src/types";
 import { CONCERN_LABELS } from "@/src/types";
+import { fetchRegions, loadRegion, type Region } from "@/src/region-store";
 
 export default function ProfileScreen() {
   const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [deviceId, setDeviceId] = useState("");
+  const [region, setRegion] = useState<Region | null>(null);
 
   const load = useCallback(async () => {
     const id = await getDeviceId();
     setDeviceId(id);
+    const [regions, cur] = await Promise.all([fetchRegions(), loadRegion()]);
+    setRegion(regions.find((r) => r.code === cur) || null);
     try {
       const p = await api<Profile>(`/profile/${id}`);
       setProfile(p);
@@ -102,6 +106,26 @@ export default function ProfileScreen() {
         )}
 
         <Pressable
+          testID="profile-region"
+          style={styles.regionRow}
+          onPress={() => router.push("/region")}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={styles.regionLabel}>SHOP REGION</Text>
+            <View style={styles.regionValueRow}>
+              <Text style={styles.regionFlag}>{region?.flag || "🌎"}</Text>
+              <View>
+                <Text style={styles.regionValue} testID="profile-region-value">
+                  {region?.label || "Choose region"}
+                </Text>
+                <Text style={styles.regionCurrency}>Prices via {region?.currency || "USD"}</Text>
+              </View>
+            </View>
+          </View>
+          <Feather name="chevron-right" size={20} color={theme.color.muted} />
+        </Pressable>
+
+        <Pressable
           testID="profile-progress"
           style={styles.actionBtn}
           onPress={() => router.push("/progress")}
@@ -184,4 +208,19 @@ const styles = StyleSheet.create({
   resetBtn: { marginTop: theme.space.xl, paddingVertical: 12, alignItems: "center" },
   resetTxt: { color: theme.color.error, fontSize: 13, textDecorationLine: "underline" },
   deviceIdCaption: { textAlign: "center", color: theme.color.muted, fontSize: 11, marginTop: theme.space.lg },
+  regionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: theme.space.md,
+    marginTop: theme.space.md,
+    borderTopWidth: 1,
+    borderTopColor: theme.color.divider,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.color.divider,
+  },
+  regionLabel: { fontSize: 10, letterSpacing: 1.5, color: theme.color.muted, fontWeight: "600", marginBottom: 6 },
+  regionValueRow: { flexDirection: "row", alignItems: "center", gap: theme.space.md },
+  regionFlag: { fontSize: 30 },
+  regionValue: { fontSize: 16, fontWeight: "500", color: theme.color.onSurface },
+  regionCurrency: { fontSize: 12, color: theme.color.muted, marginTop: 2 },
 });

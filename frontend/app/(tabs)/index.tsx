@@ -11,11 +11,12 @@ import { api, getDeviceId } from "@/src/api";
 import { storage } from "@/src/storage";
 import type { Profile, RoutineResponse } from "@/src/types";
 import { STEP_LABELS, CONCERN_LABELS } from "@/src/types";
+import { loadBudget, loadOverrides, applyOverrides } from "@/src/routine-store";
+import { loadRegion } from "@/src/region-store";
 
 const HERO =
   "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85";
 
-const BUDGET_KEY = "aura_budget";
 const COMPLETED_KEY = "aura_completed_today";
 
 export default function Home() {
@@ -23,24 +24,33 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [routine, setRoutine] = useState<RoutineResponse | null>(null);
+  const [amProducts, setAmProducts] = useState<any[]>([]);
+  const [pmProducts, setPmProducts] = useState<any[]>([]);
   const [mode, setMode] = useState<"am" | "pm">(new Date().getHours() < 17 ? "am" : "pm");
   const [completed, setCompleted] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     const id = await getDeviceId();
-    const budget = (await storage.getItem(BUDGET_KEY)) || "mid";
+    const b = await loadBudget();
+    const overrides = await loadOverrides();
+    const region = await loadRegion();
     const completedRaw = await storage.getItem(COMPLETED_KEY);
     setCompleted(completedRaw ? JSON.parse(completedRaw) : {});
+    const maxBudget = b.mode === "custom" ? (b.max || 250) : (
+      b.tier === "drugstore" ? 100 : b.tier === "luxury" ? 500 : 250
+    );
     try {
       const p = await api<Profile>(`/profile/${id}`);
       setProfile(p);
       const r = await api<RoutineResponse>(`/routine`, {
         method: "POST",
-        body: JSON.stringify({ device_id: id, budget }),
+        body: JSON.stringify({ device_id: id, max_budget: maxBudget, region }),
       });
-      setRoutine(r);
-    } catch (e) {
+      const am = await applyOverrides("am", r.am, overrides, region);
+      const pm = await applyOverrides("pm", r.pm, overrides, region);
+      setAmProducts(am);
+      setPmProducts(pm);
+    } catch {
       setProfile(null);
     } finally {
       setLoading(false);
@@ -68,7 +78,7 @@ export default function Home() {
     );
   }
 
-  const steps = mode === "am" ? routine?.am || [] : routine?.pm || [];
+  const steps = mode === "am" ? amProducts : pmProducts;
 
   return (
     <SafeAreaView style={styles.root} edges={["top"]} testID="home-screen">

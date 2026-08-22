@@ -1,0 +1,31 @@
+{
+  "summary": "Iteration 6 (Amazon tag=keerthanabhas-20 + multi-region support with 6 regions/curated local retailers) fully verified. Backend: 47/47 pytest cases pass — added TestRegions (list_regions, parametrized region retailer/domain/tag mapping for US/IN/UK/AU/DE/CA, BOGUS→US fallback, alternatives?region=IN, POST /routine {max_budget:200, region:'IN'}). Amazon URL for US = amazon.com with tag=keerthanabhas-20; for IN/UK/AU/DE/CA the URL uses the correct country marketplace (amazon.in / .co.uk / .com.au / .de / .ca) and falls back to keerthanabhas-20 via AMAZON_AFFILIATE_TAG (per-region tags are empty as spec'd). Extras per region confirmed: US→Sephora+Ulta, IN→Nykaa+Tira, UK→Boots+Cult Beauty, AU→Adore Beauty+Chemist Warehouse, DE→Douglas+Flaconi, CA→Sephora+Shoppers Drug Mart. Regression on safety flags, budget slider, ingredient explainer (all still pass). Frontend (Expo web, 390x844): /region shows all 6 rows with flags + code + currency (e.g., '🇮🇳India · IN · INR'); tapping region-opt-IN persists via storage and routes back; product detail /product/srm-ordinary-niacinamide then renders WHERE TO BUY buttons Amazon + Nykaa + Tira (verified 'Sephora'/'Ulta'/'Boots' absent from page). Profile SHOP REGION row shows 'India' with flag after switch. Regression sweep: /welcome, /(tabs), /(tabs)/routine, /(tabs)/products, /reminders, /progress all load 200 with no error screens.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "regions.py retailers_for reads env vars per call, so per-region tags remain hot-swappable without a code cache — nice.",
+    "catalog.py get_all_products/find_by_id/filter_products all thread region through _with_retailers cleanly; base products cached once and only retailers are rebuilt per request — efficient.",
+    "Small observation: normalize_region silently downgrades a bogus region to 'US' — the /routine response echoes region='US' in that case, which is correct but callers relying on strict validation would miss the input error. Not a blocker; current behavior matches the spec ('falls back to US').",
+    "Router-level warning in web: pressing 'Back' from /region when opened directly logs 'GO_BACK was not handled' — harmless dev warning; native builds always have a history entry. No fix needed."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/iteration_6.json"
+  ],
+  "success_rate": {"backend": "100% (47/47)", "frontend": "100% of tested flows (region picker, region switch persistence, product detail retailer swap, profile region row, 6-route regression sweep)"},
+  "seed_data_creation": "Test-only profile docs created via /api/quiz with device_id prefixed 'TEST_' for region routine test; ingredient cache reused from prior iteration.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Region test cases live under TestRegions in /app/backend/tests/backend_test.py — parametrized across all 6 regions with expected (amazon_domain, {extra retailers}). To test another region flow: GET /api/products/{id}?region=XX, or POST /api/routine with body {device_id, max_budget, region:'XX'}. Frontend selectors: region-picker, region-back, region-opt-{code} for each of US/IN/UK/AU/DE/CA, profile-region, profile-region-value. Region is persisted in AsyncStorage/localStorage under key 'aura_region_v1'. Per-region Amazon tag env vars are AMAZON_TAG_{US,IN,UK,AU,DE,CA}; global fallback is AMAZON_AFFILIATE_TAG (currently both US-specific and fallback are set to keerthanabhas-20).",
+  "rca_of_issue": "N/A - feature-add iteration, no bugs found."
+}

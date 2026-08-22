@@ -8,6 +8,7 @@ import { theme, typography } from "@/src/theme";
 import { api } from "@/src/api";
 import type { Product } from "@/src/types";
 import { STEP_LABELS } from "@/src/types";
+import { loadRegion } from "@/src/region-store";
 
 const STEPS = ["all", "cleanser", "toner", "serum", "moisturizer", "sunscreen"];
 const TIERS = [
@@ -24,11 +25,11 @@ export default function Products() {
   const [tier, setTier] = useState<string>("all");
 
   const load = useCallback(async () => {
-    const params = new URLSearchParams();
+    const region = await loadRegion();
+    const params = new URLSearchParams({ region });
     if (step !== "all") params.set("step", step);
     if (tier !== "all") params.set("tier", tier);
-    const q = params.toString();
-    const res = await api<{ products: Product[] }>(`/products${q ? `?${q}` : ""}`);
+    const res = await api<{ products: Product[] }>(`/products?${params.toString()}`);
     setProducts(res.products);
   }, [step, tier]);
 

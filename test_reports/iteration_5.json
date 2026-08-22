@@ -1,0 +1,33 @@
+{
+  "summary": "Iteration 5 (env-configurable Amazon affiliate tag + Ingredient Deep Dive with LLM + Mongo cache) fully verified. Backend: 37/37 pytest cases pass including 8 new tests (2 x TestAffiliateTag, 6 x TestIngredientExplain). GET /api/products/srm-ordinary-niacinamide returns retailers[0].url containing 'tag=aura-20'. Env-drive verified out-of-band: temporarily set AMAZON_AFFILIATE_TAG=testtag-99, restarted backend, retailer URL updated to tag=testtag-99, then reverted to aura-20 (both times confirmed via curl). POST /api/ingredient/explain returns full shape {ingredient, summary, what_it_does, good_for[], watch_outs, category, cached_at, key} with non-empty content; no _id leak. Cache verified: repeat call for 'Niacinamide' returns identical cached_at; case-insensitive key ('Hyaluronic Acid' vs 'hyaluronic acid' hit the same cached doc). Empty and whitespace-only ingredient both return 400. Frontend (Expo web, 390x844): product detail /product/srm-ordinary-niacinamide renders Pressable KEY ACTIVES chips with info icon and Pressable FULL INGREDIENT LIST rows with chevron; tapping ing-key-'Niacinamide 10%' opens the ingredient sheet, loading spinner shows, then WHAT IT DOES text and GOOD FOR chips (Acne-prone skin, Uneven skin tone, Enlarged pores, Sensitive skin) render along with WATCH OUTS block. Tapping ing-row-0 (Water) opens sheet with title 'Water'. Closing via X works. Reopening the same chip after cache warms rendered content in ~0.24s. Regression sweep: /welcome, /(tabs), /(tabs)/products, /(tabs)/profile, /(tabs)/routine (slider + presets + Est. total), /reminders, /progress all load cleanly.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "product/[id] IngredientSheet", "issues": ["Modal uses presentationStyle='pageSheet' which on web renders as an in-page overlay rather than a true bottom sheet (React Native Web limitation). Content and close-X still work — not a bug, cosmetic on web only."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "catalog.py _retailers reads AMAZON_AFFILIATE_TAG on every _build_products() call and get_all_products() rebuilds each read — makes the affiliate tag hot-swappable without an in-code catalog cache. Nice touch.",
+    "server.py explain_ingredient: correct cache key normalisation via strip().lower(); JSON fence trimming mirrors the /scan handler and falls back to a soft default on parse error so the API never 500s on LLM oddities.",
+    "IngredientSheet.tsx: styles.body key is applied to BOTH ScrollView contentContainerStyle and the 'Reading the label…' Text — reusing a container style on a Text element is harmless because RN ignores unrelated props, but a dedicated loadingText style would be cleaner.",
+    "server.py has no upper bound on ingredient length in IngredientExplainRequest; not a blocker but a Pydantic max_length=120 would be defensive against pathological inputs before hitting the LLM."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/iteration_5.json"
+  ],
+  "success_rate": {"backend": "100% (37/37)", "frontend": "100% of tested flows (key chip tap, ingredient row tap, sheet close, cache reopen, regression sweep)"},
+  "seed_data_creation": "Ingredient cache docs seeded in db.ingredient_explanations for 'niacinamide', 'hyaluronic acid', 'glycerin', 'niacinamide 10%', 'water' via the LLM path (small, keyed by lowercased ingredient).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "New coverage lives under TestAffiliateTag and TestIngredientExplain in /app/backend/tests/backend_test.py. To validate env-driven affiliate tag without harming tests, temporarily edit /app/backend/.env then `sudo supervisorctl restart backend` — remember to revert. The ingredient explainer cache is per lowercased ingredient string; tests deliberately reuse 'Niacinamide' to exercise cache. Frontend selectors: ing-key-{name}, ing-row-{index}, ingredient-sheet, ingredient-loading, ingredient-close. React Native Modal 'pageSheet' renders inline in web preview — search for 'ingredient-sheet' testID rather than a portal.",
+  "rca_of_issue": "N/A - feature-add iteration, no bugs found."
+}

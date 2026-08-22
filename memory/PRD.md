@@ -10,8 +10,8 @@ Skincare-curious consumers who want a personalized routine without a dermatologi
 1. **Face Scan** — camera capture on the device, base64 upload to backend, backend calls Gemini 2.5 Flash to return `{skin_type, concerns, sensitivity, notes}` (with enum guarding).
 2. **Skincare Quiz** — 4-step fallback (skin type → concerns → sensitivity → age) when the user declines camera or prefers privacy.
 3. **Curated Catalog** — 18 products across 5 steps (cleanser, toner, serum, moisturizer, sunscreen) and 3 tiers (drugstore, mid, luxury) with brand, price, key actives, and full INCI ingredient list.
-4. **Routine Builder** — budget-aware AM (5 steps) and PM (4 steps) routines; products re-ranked by skin type + concerns.
-5. **Product Alternatives / Swap** — one-tap alternatives at the same step.
+4. **Routine Builder** — budget-aware AM (5 steps) and PM (4 steps) routines. Users pick their budget with a live slider ($40 – $700). Three quick presets (Drugstore/Mid/Luxury) sit above the slider. The backend targets a fair per-step share of the budget and greedily downgrades the priciest step until the routine fits.
+5. **Product Swap (persistent)** — Every step has a Swap button that opens a bottom sheet listing all products at that step for that time-of-day, with prices, tier badge, and safety pills. The chosen product replaces the card and is stored on-device (`aura_routine_overrides_v2`), so both the Routine tab and Home checklist reflect the user's picks across sessions.
 6. **Product Detail** — hero image, why-it-fits copy, key actives chips, expandable full ingredient list.
 7. **Home Regimen Checklist** — daily AM/PM checklist with completion tracking stored on-device.
 8. **Profile** — read-only skin analysis, reset flow, retake quiz / re-scan.

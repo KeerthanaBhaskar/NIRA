@@ -2,7 +2,10 @@
 Ingredients listed so users know what they're applying. Each product
 also carries retailer_links for affiliate revenue."""
 
+import os
 import re
+
+from regions import retailers_for, normalize_region
 
 # --- Ingredient safety helpers ---
 PREGNANCY_UNSAFE = {
@@ -33,15 +36,9 @@ def _safety_flags(ings: list[str]) -> dict:
     }
 
 
-def _retailers(sku: str) -> list[dict]:
-    """Affiliate-ready retailer links. In production these would carry
-    tag/subid params — the shape is what the app cares about today."""
-    slug = sku.replace(" ", "+")
-    return [
-        {"name": "Amazon", "url": f"https://www.amazon.com/s?k={slug}&tag=aura-20"},
-        {"name": "Sephora", "url": f"https://www.sephora.com/search?keyword={slug}"},
-        {"name": "Ulta", "url": f"https://www.ulta.com/shop/search?query={slug}"},
-    ]
+def _retailers(sku: str, region: str = "US") -> list[dict]:
+    """Region-aware retailer links. See regions.py."""
+    return retailers_for(sku, region)
 
 
 _RAW_PRODUCTS = [
@@ -387,27 +384,36 @@ _RAW_PRODUCTS = [
 ]
 
 
-# Attach retailer_links and safety_flags dynamically
-PRODUCTS = []
-for p in _RAW_PRODUCTS:
-    enriched = {
+# Attach safety_flags once at import (cheap, region-independent).
+# Retailers are computed per-request because they depend on region + env.
+def _base_product(p):
+    return {
         **p,
         "safety_flags": _safety_flags(p["ingredients"]),
-        "retailers": _retailers(f"{p['brand']} {p['name']}"),
     }
-    PRODUCTS.append(enriched)
 
 
-def get_all_products():
-    return PRODUCTS
+_BASE_PRODUCTS = [_base_product(p) for p in _RAW_PRODUCTS]
 
 
-def find_by_id(product_id: str):
-    return next((p for p in PRODUCTS if p["id"] == product_id), None)
+def _with_retailers(p, region):
+    return {**p, "retailers": _retailers(f"{p['brand']} {p['name']}", region)}
 
 
-def filter_products(step=None, tier=None, time_of_day=None, suits=None):
-    out = PRODUCTS
+def get_all_products(region: str = "US"):
+    region = normalize_region(region)
+    return [_with_retailers(p, region) for p in _BASE_PRODUCTS]
+
+
+def find_by_id(product_id: str, region: str = "US"):
+    region = normalize_region(region)
+    base = next((p for p in _BASE_PRODUCTS if p["id"] == product_id), None)
+    return _with_retailers(base, region) if base else None
+
+
+def filter_products(step=None, tier=None, time_of_day=None, suits=None, region: str = "US"):
+    region = normalize_region(region)
+    out = list(_BASE_PRODUCTS)
     if step:
         out = [p for p in out if p["step"] == step]
     if tier:
@@ -416,4 +422,4 @@ def filter_products(step=None, tier=None, time_of_day=None, suits=None):
         out = [p for p in out if time_of_day in p["time_of_day"]]
     if suits:
         out = [p for p in out if any(s in p["suits"] for s in suits)]
-    return out
+    return [_with_retailers(p, region) for p in out]
