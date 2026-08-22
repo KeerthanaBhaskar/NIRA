@@ -24,7 +24,7 @@ export default function Landing() {
       <SafeAreaView style={styles.overlay} edges={["top", "bottom"]}>
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={{ flex: 1 }} />
-          <Text style={styles.caption}>AURA · SKINCARE</Text>
+          <Text style={styles.caption}>NIRA · SKINCARE</Text>
           <Text style={styles.title}>The regimen your skin has been asking for.</Text>
           <Text style={styles.subtitle}>
             Scan your face or take a short quiz. We&apos;ll build a morning and night routine tuned to your skin

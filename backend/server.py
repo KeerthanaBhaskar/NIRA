@@ -182,7 +182,7 @@ def build_routine_by_budget(skin_type: str, concerns: List[str], max_budget: int
 # ---------- Endpoints ----------
 @api_router.get("/")
 async def root():
-    return {"message": "Aura Skincare API", "ok": True}
+    return {"message": "NIRA Skincare API", "ok": True}
 
 
 @api_router.get("/regions")

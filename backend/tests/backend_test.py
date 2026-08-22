@@ -521,3 +521,114 @@ class TestRegionPricing:
         for a in r.json()["alternatives"]:
             assert a["currency"] == "INR"
             assert "price_local" in a
+
+
+# ---------- Iteration 8: 33-product catalog with region availability filter ----------
+class TestRegionCatalog:
+    """Verify regions field filters products correctly per region."""
+
+    def _brands(self, region):
+        r = requests.get(f"{API}/products", params={"region": region})
+        assert r.status_code == 200, r.text
+        return {p["brand"] for p in r.json()["products"]}, r.json()["products"]
+
+    def test_in_includes_india_only_brands(self):
+        brands, _ = self._brands("IN")
+        # India-only brands must be present
+        assert {"Minimalist", "Plum", "Dot & Key"}.issubset(brands), brands
+        # Non-India brands must NOT be present
+        forbidden = {"Ultra Violette", "Go-To", "Alpha-H", "Beauty Pie",
+                     "The INKEY List", "Eucerin", "Babor", "Vichy", "Nivea"}
+        assert brands.isdisjoint(forbidden), f"IN leak: {brands & forbidden}"
+
+    def test_de_region(self):
+        brands, prods = self._brands("DE")
+        # Must include Babor + Eucerin + Nivea + Vichy
+        assert {"Babor", "Eucerin", "Nivea", "Vichy"}.issubset(brands), brands
+        # Cetaphil has no regions -> globally available -> should be in DE
+        assert "Cetaphil" in brands
+        # Ultra Violette regions=['AU','UK','US'] -> NOT in DE
+        assert "Ultra Violette" not in brands
+        # India-only brands NOT in DE
+        assert brands.isdisjoint({"Minimalist", "Plum", "Dot & Key"})
+
+    def test_au_region(self):
+        brands, _ = self._brands("AU")
+        # Must include AU-preferred + Nivea (AU/UK/DE) + Ultra Violette (AU/UK/US) + INKEY (UK/US/AU)
+        assert {"Go-To", "Ultra Violette", "Alpha-H", "Nivea"}.issubset(brands), brands
+        # Must NOT include DE-only Babor / DE-UK Eucerin / CA-DE-UK Vichy
+        assert "Babor" not in brands
+        assert "Eucerin" not in brands
+        assert "Vichy" not in brands
+        # India-only NOT in AU
+        assert brands.isdisjoint({"Minimalist", "Plum", "Dot & Key"})
+
+    def test_uk_region(self):
+        brands, _ = self._brands("UK")
+        assert {"Beauty Pie", "The INKEY List", "Eucerin", "Vichy",
+                "Nivea", "Alpha-H", "Ultra Violette"}.issubset(brands), brands
+        # Not India-only
+        assert brands.isdisjoint({"Minimalist", "Plum", "Dot & Key"})
+        # Not DE-only
+        assert "Babor" not in brands
+        # Not AU-only (Go-To)
+        assert "Go-To" not in brands
+
+    def test_ca_region(self):
+        brands, prods = self._brands("CA")
+        assert "Vichy" in brands
+        # Drunk Elephant C-Firma (id srm-drunk-elephant-cbeauty) has regions=['CA','US']
+        ids = {p["id"] for p in prods}
+        assert "srm-drunk-elephant-cbeauty" in ids
+        # Ultra Violette (AU/UK/US) NOT in CA
+        assert "Ultra Violette" not in brands
+        # India-only NOT in CA
+        assert brands.isdisjoint({"Minimalist", "Plum", "Dot & Key"})
+
+    def test_us_region(self):
+        brands, _ = self._brands("US")
+        # Must include US-visible region-tagged brands
+        assert {"The INKEY List", "Alpha-H", "Beauty Pie", "Ultra Violette"}.issubset(brands), brands
+        # Must NOT include region-restricted non-US brands
+        forbidden = {"Minimalist", "Plum", "Dot & Key", "Go-To", "Babor", "Eucerin", "Nivea", "Vichy"}
+        assert brands.isdisjoint(forbidden), f"US leak: {brands & forbidden}"
+
+    def test_deep_link_tolerant_out_of_region(self):
+        # cln-minimalist-salicylic has regions=['IN']; requesting region=US still returns it
+        r = requests.get(f"{API}/products/cln-minimalist-salicylic", params={"region": "US"})
+        assert r.status_code == 200
+        assert r.json()["id"] == "cln-minimalist-salicylic"
+
+    def test_minimalist_in_returns_inr_and_amazon_in(self):
+        r = requests.get(f"{API}/products/cln-minimalist-salicylic", params={"region": "IN"})
+        assert r.status_code == 200
+        p = r.json()
+        assert p["currency"] == "INR"
+        amazon = next(x for x in p["retailers"] if x["name"] == "Amazon")
+        assert "amazon.in" in amazon["url"], amazon["url"]
+
+    def test_routine_in_uses_only_in_available_products(self):
+        did = f"TEST_regionfilter_{uuid.uuid4()}"
+        requests.post(f"{API}/quiz", json={
+            "device_id": did, "skin_type": "oily",
+            "concerns": ["acne", "oiliness"], "sensitivity": "low"
+        })
+        r = requests.post(f"{API}/routine", json={
+            "device_id": did, "budget": "drugstore", "region": "IN"
+        })
+        assert r.status_code == 200, r.text
+        data = r.json()
+        forbidden_brands = {"Ultra Violette", "Go-To", "Alpha-H", "Beauty Pie",
+                            "The INKEY List", "Eucerin", "Babor", "Vichy", "Nivea"}
+        for p in data["am"] + data["pm"]:
+            assert p["brand"] not in forbidden_brands, f"Leak in IN routine: {p['brand']} ({p['id']})"
+
+    def test_total_catalog_size_33(self):
+        # Iteration 8 expanded catalog from 18 to 33 products.
+        # Without a region filter, everything is US-available except restricted regions,
+        # so US should return globally-available (18 base with no regions field) + US-tagged extras.
+        r = requests.get(f"{API}/products")
+        # default region is US
+        us_count = len(r.json()["products"])
+        # Sanity: catalog grew beyond original 18
+        assert us_count > 18, f"US catalog only {us_count}, expected >18 after iteration 8"

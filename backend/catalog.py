@@ -381,19 +381,276 @@ _RAW_PRODUCTS = [
             "Water", "Butyloctyl Salicylate", "Frankincense Extract", "Meadowfoam Seed Oil"
         ],
     },
+
+    # ============= INDIA-FOCUSED (Nykaa / Amazon.in exclusives) =============
+    {
+        "id": "cln-minimalist-salicylic",
+        "name": "Salicylic Acid 2% Face Cleanser",
+        "brand": "Minimalist",
+        "step": "cleanser",
+        "tier": "drugstore",
+        "price": 6,
+        "time_of_day": ["am", "pm"],
+        "suits": ["oily", "combination", "acne_prone"],
+        "targets": ["acne", "oiliness", "blackheads"],
+        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "why_it_fits": "Indian ingredient-first brand — 2% salicylic wash for oily, acne-prone skin.",
+        "key_ingredients": ["Salicylic Acid 2%", "Zinc PCA", "Niacinamide"],
+        "ingredients": ["Water", "Salicylic Acid", "Cocamidopropyl Betaine", "Zinc PCA", "Niacinamide", "Panthenol", "Allantoin", "Sodium Hydroxide"],
+        "regions": ["IN"],
+    },
+    {
+        "id": "srm-minimalist-vc",
+        "name": "Vitamin C 10% Face Serum",
+        "brand": "Minimalist",
+        "step": "serum",
+        "tier": "drugstore",
+        "price": 8,
+        "time_of_day": ["am"],
+        "suits": ["normal", "combination", "dry"],
+        "targets": ["dullness", "hyperpigmentation", "dark_spots"],
+        "image": "https://images.unsplash.com/photo-1748543668676-ea8241cb3886?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "why_it_fits": "Stable ethyl-ascorbic acid vitamin C at an entry price — great for Indian humidity.",
+        "key_ingredients": ["Ethyl Ascorbic Acid 10%", "Ferulic Acid", "Acetyl Glucosamine"],
+        "ingredients": ["Water", "Propanediol", "3-O-Ethyl Ascorbic Acid", "Acetyl Glucosamine", "Ferulic Acid", "Sodium Hyaluronate", "Panthenol", "Phenoxyethanol"],
+        "regions": ["IN"],
+    },
+    {
+        "id": "moi-plum-greentea",
+        "name": "Green Tea Mattifying Moisturizer",
+        "brand": "Plum",
+        "step": "moisturizer",
+        "tier": "drugstore",
+        "price": 7,
+        "time_of_day": ["am", "pm"],
+        "suits": ["oily", "combination", "acne_prone"],
+        "targets": ["oiliness", "acne", "large_pores"],
+        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "why_it_fits": "Lightweight matte-finish gel — the go-to for oily Indian summers.",
+        "key_ingredients": ["Green Tea", "Glycolic Acid", "Niacinamide"],
+        "ingredients": ["Water", "Camellia Sinensis (Green Tea) Extract", "Glycerin", "Glycolic Acid", "Niacinamide", "Panthenol"],
+        "regions": ["IN"],
+    },
+    {
+        "id": "spf-dotkey-hyaluronic",
+        "name": "Hyaluronic Sunscreen SPF 50+",
+        "brand": "Dot & Key",
+        "step": "sunscreen",
+        "tier": "drugstore",
+        "price": 9,
+        "time_of_day": ["am"],
+        "suits": ["dry", "normal", "combination"],
+        "targets": ["sun_protection", "dehydration"],
+        "image": "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "why_it_fits": "Hydrating chemical SPF popular on Nykaa — no white cast on Indian skin tones.",
+        "key_ingredients": ["Uvinul A Plus", "Hyaluronic Acid", "Vitamin E"],
+        "ingredients": ["Water", "Ethylhexyl Methoxycinnamate", "Uvinul A Plus", "Sodium Hyaluronate", "Tocopheryl Acetate", "Panthenol"],
+        "regions": ["IN"],
+    },
+
+    # ============= UK-FOCUSED (Boots / Cult Beauty) =============
+    {
+        "id": "srm-inkey-hyaluronic",
+        "name": "Hyaluronic Acid Serum",
+        "brand": "The INKEY List",
+        "step": "serum",
+        "tier": "drugstore",
+        "price": 9,
+        "time_of_day": ["am", "pm"],
+        "suits": ["dry", "normal", "sensitive", "combination"],
+        "targets": ["dehydration", "dryness"],
+        "image": "https://images.unsplash.com/photo-1748543668676-ea8241cb3886?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "why_it_fits": "Cult Beauty bestseller — layered hyaluronic weights for all-day plumping.",
+        "key_ingredients": ["Hyaluronic Acid", "Matrixyl 3000"],
+        "ingredients": ["Water", "Sodium Hyaluronate", "Hyaluronic Acid", "Palmitoyl Tripeptide-1", "Phenoxyethanol", "Sodium Benzoate"],
+        "regions": ["UK", "US", "AU"],
+    },
+    {
+        "id": "cln-beauty-pie-japanese",
+        "name": "Japanfusion Pure Transforming Cleanser",
+        "brand": "Beauty Pie",
+        "step": "cleanser",
+        "tier": "mid",
+        "price": 30,
+        "time_of_day": ["am", "pm"],
+        "suits": ["normal", "dry", "combination"],
+        "targets": ["dullness", "texture"],
+        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "why_it_fits": "Members-only cult UK brand — an oil-to-milk cleanser inspired by Kyoto rituals.",
+        "key_ingredients": ["Camellia Oil", "Rice Bran", "Squalane"],
+        "ingredients": ["Camellia Oleifera Seed Oil", "Ethylhexyl Palmitate", "Oryza Sativa (Rice) Bran Oil", "Squalane", "Tocopherol"],
+        "regions": ["UK", "US"],
+    },
+    {
+        "id": "moi-inkey-peptide",
+        "name": "Peptide Moisturizer",
+        "brand": "The INKEY List",
+        "step": "moisturizer",
+        "tier": "drugstore",
+        "price": 15,
+        "time_of_day": ["am", "pm"],
+        "suits": ["normal", "combination", "mature"],
+        "targets": ["wrinkles", "dryness", "dullness"],
+        "image": "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "why_it_fits": "Barrier-repair moisturizer with peptides — big in UK derm circles.",
+        "key_ingredients": ["Matrixyl 3000", "Squalane", "Sodium Hyaluronate"],
+        "ingredients": ["Water", "Glycerin", "Squalane", "Palmitoyl Tripeptide-1", "Palmitoyl Tetrapeptide-7", "Sodium Hyaluronate", "Ceramide NP"],
+        "regions": ["UK", "US", "AU"],
+    },
+
+    # ============= AUSTRALIA-FOCUSED (Adore Beauty) =============
+    {
+        "id": "spf-ultra-violette-queen",
+        "name": "Queen Screen SPF 50+ Luminising Serum",
+        "brand": "Ultra Violette",
+        "step": "sunscreen",
+        "tier": "mid",
+        "price": 46,
+        "time_of_day": ["am"],
+        "suits": ["dry", "normal", "combination"],
+        "targets": ["sun_protection", "dullness"],
+        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "why_it_fits": "Aussie cult SPF-serum — luminous finish, TGA-approved SPF 50+.",
+        "key_ingredients": ["Kakadu Plum", "Vitamin E", "Hyaluronic Acid"],
+        "ingredients": ["Water", "Homosalate", "Octisalate", "Terminalia Ferdinandiana (Kakadu Plum) Extract", "Sodium Hyaluronate", "Tocopherol"],
+        "regions": ["AU", "UK", "US"],
+    },
+    {
+        "id": "cln-goto-properly-clean",
+        "name": "Properly Clean Foaming Cleanser",
+        "brand": "Go-To",
+        "step": "cleanser",
+        "tier": "mid",
+        "price": 30,
+        "time_of_day": ["am", "pm"],
+        "suits": ["normal", "combination", "sensitive"],
+        "targets": ["dullness"],
+        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "why_it_fits": "Zoë Foster Blake's Aussie brand — a plant-oil rich cleanser adored on Adore Beauty.",
+        "key_ingredients": ["Ginseng Root", "Rosemary Leaf", "Lavender"],
+        "ingredients": ["Water", "Coco-Glucoside", "Panax Ginseng Root Extract", "Rosmarinus Officinalis Leaf Extract", "Lavandula Angustifolia Oil"],
+        "regions": ["AU"],
+    },
+    {
+        "id": "ton-alpha-h-liquid-gold",
+        "name": "Liquid Gold Exfoliating Treatment",
+        "brand": "Alpha-H",
+        "step": "toner",
+        "tier": "mid",
+        "price": 55,
+        "time_of_day": ["pm"],
+        "suits": ["normal", "combination", "mature"],
+        "targets": ["dullness", "texture", "wrinkles", "hyperpigmentation"],
+        "image": "https://images.unsplash.com/photo-1748543668676-ea8241cb3886?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "why_it_fits": "Australia's original 5% glycolic overnight treatment — resurfaces + brightens.",
+        "key_ingredients": ["Glycolic Acid 5%", "Silk Amino Acids", "Licorice"],
+        "ingredients": ["Water", "Glycolic Acid", "Ammonium Glycolate", "Silk Amino Acids", "Glycyrrhiza Glabra Root Extract", "Panthenol"],
+        "regions": ["AU", "UK", "US"],
+    },
+
+    # ============= GERMANY / EU (Douglas / Flaconi) =============
+    {
+        "id": "cln-eucerin-derma",
+        "name": "DermatoCLEAN Refreshing Cleansing Gel",
+        "brand": "Eucerin",
+        "step": "cleanser",
+        "tier": "drugstore",
+        "price": 12,
+        "time_of_day": ["am", "pm"],
+        "suits": ["normal", "combination", "sensitive"],
+        "targets": ["sensitivity"],
+        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "why_it_fits": "German pharmacy staple — a mild pH-balanced gel for reactive skin.",
+        "key_ingredients": ["Provitamin B5", "Glycerin"],
+        "ingredients": ["Water", "Coco-Glucoside", "Glycerin", "Panthenol", "Citric Acid", "Sodium Citrate"],
+        "regions": ["DE", "UK"],
+    },
+    {
+        "id": "moi-nivea-hydra",
+        "name": "Hydra Skin Effect Gel Cream",
+        "brand": "Nivea",
+        "step": "moisturizer",
+        "tier": "drugstore",
+        "price": 10,
+        "time_of_day": ["am", "pm"],
+        "suits": ["normal", "combination", "dry"],
+        "targets": ["dehydration"],
+        "image": "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "why_it_fits": "Germany's beloved Nivea — a hydrating gel-cream in every Douglas store.",
+        "key_ingredients": ["Hyaluronic Acid", "Vitamin E", "Glycerin"],
+        "ingredients": ["Water", "Glycerin", "Cyclopentasiloxane", "Sodium Hyaluronate", "Tocopheryl Acetate", "Phenoxyethanol"],
+        "regions": ["DE", "UK", "AU"],
+    },
+    {
+        "id": "srm-babor-doctor",
+        "name": "Doctor Babor Refine RX A16 Booster",
+        "brand": "Babor",
+        "step": "serum",
+        "tier": "luxury",
+        "price": 78,
+        "time_of_day": ["pm"],
+        "suits": ["mature", "normal", "combination"],
+        "targets": ["wrinkles", "texture", "dullness"],
+        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "why_it_fits": "German spa-favorite retinol booster — potent PM smoothing.",
+        "key_ingredients": ["Retinol", "Squalane", "Bakuchiol"],
+        "ingredients": ["Aqua", "Squalane", "Retinol", "Bakuchiol", "Tocopheryl Acetate", "Phenoxyethanol"],
+        "regions": ["DE"],
+    },
+
+    # ============= CANADA-FOCUSED (Shoppers Drug Mart) =============
+    {
+        "id": "moi-vichy-mineral",
+        "name": "Mineral 89 Hyaluronic Acid Booster",
+        "brand": "Vichy",
+        "step": "moisturizer",
+        "tier": "mid",
+        "price": 33,
+        "time_of_day": ["am", "pm"],
+        "suits": ["normal", "combination", "dry", "sensitive"],
+        "targets": ["dehydration", "sensitivity"],
+        "image": "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "why_it_fits": "Canadian pharmacy favorite — volcanic mineralizing water + HA.",
+        "key_ingredients": ["Mineralizing Water", "Hyaluronic Acid"],
+        "ingredients": ["Vichy Mineralizing Water", "Sodium Hyaluronate", "Glycerin", "Panthenol", "Tocopherol"],
+        "regions": ["CA", "DE", "UK"],
+    },
+    {
+        "id": "srm-drunk-elephant-cbeauty",
+        "name": "C-Firma Fresh Day Serum",
+        "brand": "Drunk Elephant",
+        "step": "serum",
+        "tier": "luxury",
+        "price": 78,
+        "time_of_day": ["am"],
+        "suits": ["normal", "combination", "dry"],
+        "targets": ["dullness", "hyperpigmentation", "sun_damage"],
+        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "why_it_fits": "Fresh-mix vitamin C serum for radiance — huge at Sephora Canada.",
+        "key_ingredients": ["L-Ascorbic Acid", "Ferulic Acid", "Vitamin E"],
+        "ingredients": ["Water", "L-Ascorbic Acid", "Ethoxydiglycol", "Ferulic Acid", "Tocopherol", "Sodium Hyaluronate"],
+        "regions": ["CA", "US"],
+    },
 ]
 
 
-# Attach safety_flags once at import (cheap, region-independent).
-# Retailers are computed per-request because they depend on region + env.
+ALL_REGIONS = ["US", "CA", "IN", "UK", "AU", "DE"]
+
+
 def _base_product(p):
     return {
         **p,
         "safety_flags": _safety_flags(p["ingredients"]),
+        # If a product doesn't specify regions we treat it as globally available.
+        "regions": p.get("regions", ALL_REGIONS),
     }
 
 
 _BASE_PRODUCTS = [_base_product(p) for p in _RAW_PRODUCTS]
+
+
+def _available(p, region):
+    return region in p.get("regions", ALL_REGIONS)
 
 
 def _with_retailers(p, region):
@@ -409,18 +666,22 @@ def _with_retailers(p, region):
 
 def get_all_products(region: str = "US"):
     region = normalize_region(region)
-    return [_with_retailers(p, region) for p in _BASE_PRODUCTS]
+    return [_with_retailers(p, region) for p in _BASE_PRODUCTS if _available(p, region)]
 
 
 def find_by_id(product_id: str, region: str = "US"):
     region = normalize_region(region)
     base = next((p for p in _BASE_PRODUCTS if p["id"] == product_id), None)
-    return _with_retailers(base, region) if base else None
+    if not base:
+        return None
+    # If the product isn't sold in this region we still return it so a
+    # deep-linked share/URL doesn't 404 — the caller can inspect regions.
+    return _with_retailers(base, region)
 
 
 def filter_products(step=None, tier=None, time_of_day=None, suits=None, region: str = "US"):
     region = normalize_region(region)
-    out = list(_BASE_PRODUCTS)
+    out = [p for p in _BASE_PRODUCTS if _available(p, region)]
     if step:
         out = [p for p in out if p["step"] == step]
     if tier:
