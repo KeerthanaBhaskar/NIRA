@@ -15,6 +15,7 @@ from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 
 from catalog import get_all_products, find_by_id, filter_products
 from regions import list_regions, normalize_region
+from live_products import get_trending
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -188,6 +189,13 @@ async def root():
 @api_router.get("/regions")
 async def get_regions():
     return {"regions": list_regions()}
+
+
+@api_router.get("/trending")
+async def trending(region: str = "US"):
+    """Weekly-refreshed 'Trending in your region' rail, powered by
+    Open Beauty Facts (ODbL)."""
+    return await get_trending(db, region)
 
 
 @api_router.get("/products")

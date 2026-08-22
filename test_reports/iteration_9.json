@@ -1,0 +1,32 @@
+{
+  "summary": "Iteration 9 (Open Beauty Facts live 'Trending near you' rail) VERIFIED. Backend: 70/70 pytest cases pass (64 regression + 6 new TestTrending). New TestTrending covers: /api/trending?region=US shape (region, week ISO like 2026-W34, products, by_step with all 5 routine steps, generated_at, expires_at, attribution containing 'Open Beauty Facts'); trending product shape (id starts with 'obf-', name, brand, step, image, price_local int, currency, currency_symbol, retailers Amazon URL with tag=keerthanabhas-20); region=IN returns INR/₹ symbol and amazon.in in retailer URL when products present; region=BOGUS falls back to US; second call for same region returns identical generated_at → cache hit; no _id leak in JSON body. Frontend: Home tab renders [data-testid=home-trending] block with header 'TRENDING · US · 2026-W34 · What\\'s popular near you'; 12 trending cards populated (step badge, product name, brand, ~$price, external-link icon); tapping trending card 0 called Linking.openURL with 'https://www.amazon.com/s?k=Bioderma+Sensibio+H2O+Lingettes+...&tag=keerthanabhas-20' — Amazon URL + affiliate tag confirmed; attribution 'Data © Open Beauty Facts contributors, ODbL license.' visible below rail; no red-screen, no navigation error, no console errors. Confirmed OBF categories fetched: cleanser (Bioderma Sensibio H2O), moisturizer (St Ives, Jergens, Clean & Clear), sunscreen (Anthelos La Roche-Posay, Hawaiian Tropic, Blue Lizard) — real live OBF data. As agent-context noted, OBF category coverage is uneven (toner + serum came back sparse for US this week; that is real-world truth from community data, not a bug — by_step still contains empty arrays for those steps as fallback). Note: localStorage-based region swap on web preview did not visibly re-render the trending rail mid-session — same limitation as iter 8 (region-store uses AsyncStorage which is a distinct key namespace on web, not raw localStorage). Backend region routing is fully proven via API tests; live in-app switching via Profile → Shop Region was verified in prior iterations.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "live_products.py uses the synchronous `requests` library inside an async endpoint (get_trending is async but calls _fetch which does blocking requests.get). This blocks the event loop for ~10-15s on cache-miss. Consider switching to httpx.AsyncClient or offloading to asyncio.to_thread so a slow OBF response doesn't stall other API calls. Not a functional bug — cache hides it for 7 days per region — but worth hardening.",
+    "live_products._fetch has no per-request rate-limiting or backoff. If OBF returns 429 or 5xx it will just log and move on. Acceptable since the cache absorbs failure, but consider a stale-cache-on-error fallback so a bad OBF hour doesn't overwrite good data.",
+    "Trending product `id` uses 'obf-<code>' but there is no /api/products/obf-* deep-link handler; if the frontend ever tries to open a trending item in the product-detail screen it will 404. Currently the rail only deep-links to Amazon so this is fine, but flag if a detail-view route is added later.",
+    "_transform hard-codes _DEFAULT_STEP_PRICE (14/18/22/20/24 USD) because OBF doesn't carry retail prices. Users will see the same '~$14' on every cleanser card. Consider price bands per brand tier or a small jitter so the rail feels less templated.",
+    "server.py imports `REGIONS` implicitly through regions.py inside live_products.py; live_products.py imports `REGIONS` but doesn't use it (only uses normalize_region, convert_price, region_meta, retailers_for). Dead import — minor lint nit."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/iteration_9.json"
+  ],
+  "success_rate": {"backend": "100% (70/70)", "frontend": "100% — Trending rail renders, tap→Amazon with affiliate tag works, attribution visible"},
+  "seed_data_creation": "TEST_UI_<uuid> quiz profiles seeded via /api/quiz to unblock Home tab rendering for Playwright.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "OBF trending endpoint is now cached in Mongo `trending_cache` keyed by `{region}:{iso_week}`. First call per region-week takes ~10-15s (5 OBF category calls × 3 slugs each). Cache is warm for US, IN, and BOGUS→US after this run. To force refresh in future tests, delete the matching cache doc from Mongo. Trending product ids are 'obf-<barcode>'. The rail is intentionally lazy-loaded in Home (fetch is fire-and-forget, doesn't block loading spinner). OBF category coverage is uneven — for US this week toner/serum came back empty and moisturizer/sunscreen dominated; that's expected community-data truth, not a bug. Retailer affiliate tag env AMAZON_TAG_US is set to 'keerthanabhas-20' in backend/.env — all 6 supported regions currently fall back to this same tag because per-region AMAZON_TAG_* envs are empty.",
+  "rca_of_issue": "N/A — feature-add iteration; no bugs found."
+}

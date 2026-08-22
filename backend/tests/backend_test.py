@@ -632,3 +632,90 @@ class TestRegionCatalog:
         us_count = len(r.json()["products"])
         # Sanity: catalog grew beyond original 18
         assert us_count > 18, f"US catalog only {us_count}, expected >18 after iteration 8"
+
+
+
+# ---------- Trending (Open Beauty Facts live feed) ----------
+class TestTrending:
+    """Iteration 9: GET /api/trending?region=X — Open Beauty Facts backed rail
+    with 7-day mongo cache keyed by (region, iso_week). First hit can take
+    ~10-15s because it calls the OBF API for each of 5 category slugs; we
+    give it a generous timeout. Cached hits should be near-instant.
+    """
+
+    def _fetch(self, region, timeout=60):
+        return requests.get(f"{API}/trending", params={"region": region}, timeout=timeout)
+
+    def test_trending_us_shape(self):
+        r = self._fetch("US")
+        assert r.status_code == 200, r.text
+        data = r.json()
+        # Required keys
+        for k in ("region", "week", "products", "by_step", "generated_at",
+                  "expires_at", "attribution"):
+            assert k in data, f"Missing key: {k}"
+        assert data["region"] == "US"
+        # ISO week format like 2026-W03
+        import re
+        assert re.match(r"^\d{4}-W\d{2}$", data["week"]), data["week"]
+        assert "Open Beauty Facts" in data["attribution"]
+        # by_step must contain the five routine steps
+        for step in ("cleanser", "toner", "serum", "moisturizer", "sunscreen"):
+            assert step in data["by_step"], f"by_step missing {step}"
+        assert isinstance(data["products"], list)
+
+    def test_trending_products_shape(self):
+        r = self._fetch("US")
+        data = r.json()
+        # If OBF returned nothing, this test is a soft-pass with a note.
+        if not data["products"]:
+            pytest.skip("OBF returned no products for US this week; nothing to validate shape on")
+        p = data["products"][0]
+        for k in ("id", "name", "brand", "step", "image", "price_local",
+                 "currency", "currency_symbol", "retailers"):
+            assert k in p, f"Trending product missing {k}: {p}"
+        assert p["id"].startswith("obf-"), p["id"]
+        assert isinstance(p["price_local"], int)
+        assert p["step"] in {"cleanser", "toner", "serum", "moisturizer", "sunscreen"}
+        # Retailers must include an Amazon URL with affiliate tag
+        amazon = next((x for x in p["retailers"] if x["name"] == "Amazon"), None)
+        assert amazon, "No Amazon retailer in trending product"
+        assert "amazon." in amazon["url"]
+        assert "tag=keerthanabhas-20" in amazon["url"], amazon["url"]
+
+    def test_trending_in_region(self):
+        r = self._fetch("IN")
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert data["region"] == "IN"
+        # IN currency should propagate through products (if any returned)
+        if data["products"]:
+            p = data["products"][0]
+            assert p["currency"] == "INR"
+            assert p["currency_symbol"] == "₹"
+            amazon = next((x for x in p["retailers"] if x["name"] == "Amazon"), None)
+            assert amazon and "amazon.in" in amazon["url"]
+
+    def test_trending_bogus_falls_back_to_us(self):
+        r = self._fetch("BOGUS")
+        assert r.status_code == 200, r.text
+        assert r.json()["region"] == "US"
+
+    def test_trending_cache_hit_same_generated_at(self):
+        # First call populates cache; second call should return identical
+        # generated_at proving the mongo cache is being read.
+        r1 = self._fetch("US")
+        assert r1.status_code == 200
+        gen1 = r1.json()["generated_at"]
+        r2 = self._fetch("US", timeout=15)
+        assert r2.status_code == 200
+        gen2 = r2.json()["generated_at"]
+        assert gen1 == gen2, f"Cache miss: {gen1} vs {gen2}"
+
+    def test_trending_no_id_leak(self):
+        r = self._fetch("US")
+        assert "_id" not in r.text
+        # Also check nested docs
+        data = r.json()
+        for p in data.get("products", []):
+            assert "_id" not in p

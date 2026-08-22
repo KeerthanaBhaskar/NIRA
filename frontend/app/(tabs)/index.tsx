@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl, Linking } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useFocusEffect } from "expo-router";
@@ -12,12 +12,30 @@ import { storage } from "@/src/storage";
 import type { Profile, RoutineResponse } from "@/src/types";
 import { STEP_LABELS, CONCERN_LABELS } from "@/src/types";
 import { loadBudget, loadOverrides, applyOverrides } from "@/src/routine-store";
-import { loadRegion } from "@/src/region-store";
+import { loadRegion, formatPrice } from "@/src/region-store";
 
 const HERO =
   "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85";
 
 const COMPLETED_KEY = "aura_completed_today";
+
+type TrendingProduct = {
+  id: string;
+  name: string;
+  brand: string;
+  step: string;
+  image: string;
+  price_local: number;
+  currency_symbol: string;
+  retailers: { name: string; url: string }[];
+};
+
+type TrendingResponse = {
+  region: string;
+  week: string;
+  products: TrendingProduct[];
+  attribution: string;
+};
 
 export default function Home() {
   const router = useRouter();
@@ -28,12 +46,15 @@ export default function Home() {
   const [pmProducts, setPmProducts] = useState<any[]>([]);
   const [mode, setMode] = useState<"am" | "pm">(new Date().getHours() < 17 ? "am" : "pm");
   const [completed, setCompleted] = useState<Record<string, boolean>>({});
+  const [trending, setTrending] = useState<TrendingResponse | null>(null);
+  const [region, setRegion] = useState("US");
 
   const load = useCallback(async () => {
     const id = await getDeviceId();
     const b = await loadBudget();
     const overrides = await loadOverrides();
-    const region = await loadRegion();
+    const currentRegion = await loadRegion();
+    setRegion(currentRegion);
     const completedRaw = await storage.getItem(COMPLETED_KEY);
     setCompleted(completedRaw ? JSON.parse(completedRaw) : {});
     const maxBudget = b.mode === "custom" ? (b.max || 250) : (
@@ -44,10 +65,10 @@ export default function Home() {
       setProfile(p);
       const r = await api<RoutineResponse>(`/routine`, {
         method: "POST",
-        body: JSON.stringify({ device_id: id, max_budget: maxBudget, region }),
+        body: JSON.stringify({ device_id: id, max_budget: maxBudget, region: currentRegion }),
       });
-      const am = await applyOverrides("am", r.am, overrides, region);
-      const pm = await applyOverrides("pm", r.pm, overrides, region);
+      const am = await applyOverrides("am", r.am, overrides, currentRegion);
+      const pm = await applyOverrides("pm", r.pm, overrides, currentRegion);
       setAmProducts(am);
       setPmProducts(pm);
     } catch {
@@ -56,6 +77,10 @@ export default function Home() {
       setLoading(false);
       setRefreshing(false);
     }
+    // Trending fetched lazily so it doesn't block the primary UI.
+    api<TrendingResponse>(`/trending?region=${currentRegion}`)
+      .then(setTrending)
+      .catch(() => setTrending(null));
   }, []);
 
   useFocusEffect(
@@ -173,6 +198,44 @@ export default function Home() {
           })
         )}
 
+        {trending && trending.products.length > 0 && (
+          <View style={styles.trendingBlock} testID="home-trending">
+            <View style={styles.trendingHeader}>
+              <View>
+                <Text style={styles.caption}>TRENDING · {trending.region} · {trending.week}</Text>
+                <Text style={styles.trendingTitle}>What&apos;s popular near you</Text>
+              </View>
+              <Feather name="trending-up" size={20} color={theme.color.brand} />
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.trendingRow}>
+              {trending.products.map((tp, idx) => (
+                <Pressable
+                  key={tp.id}
+                  testID={`home-trending-${idx}`}
+                  style={styles.trendingCard}
+                  onPress={() => {
+                    const amazon = tp.retailers?.find((r) => r.name === "Amazon");
+                    if (amazon) Linking.openURL(amazon.url);
+                    else if (tp.retailers?.[0]) Linking.openURL(tp.retailers[0].url);
+                  }}
+                >
+                  <Image source={tp.image} style={styles.trendingImg} contentFit="cover" />
+                  <View style={styles.trendingBody}>
+                    <Text style={styles.trendingStep}>{STEP_LABELS[tp.step] || tp.step}</Text>
+                    <Text style={styles.trendingName} numberOfLines={2}>{tp.name}</Text>
+                    <Text style={styles.trendingBrand} numberOfLines={1}>{tp.brand}</Text>
+                    <View style={styles.trendingFooter}>
+                      <Text style={styles.trendingPrice}>~{tp.currency_symbol}{tp.price_local?.toLocaleString?.() ?? tp.price_local}</Text>
+                      <Feather name="external-link" size={11} color={theme.color.muted} />
+                    </View>
+                  </View>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <Text style={styles.trendingAttribution}>{trending.attribution}</Text>
+          </View>
+        )}
+
         <View style={{ height: theme.space.xxl }} />
       </ScrollView>
     </SafeAreaView>
@@ -256,4 +319,37 @@ const styles = StyleSheet.create({
   stepStep: { fontSize: 10, letterSpacing: 1.5, color: theme.color.muted, textTransform: "uppercase", marginBottom: 2 },
   stepName: { fontSize: 15, color: theme.color.onSurface, fontWeight: "500" },
   stepBrand: { fontSize: 12, color: theme.color.onSurfaceSecondary, marginTop: 2 },
+  trendingBlock: { marginTop: theme.space.xl },
+  trendingHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    marginBottom: theme.space.md,
+  },
+  trendingTitle: { ...typography.displayM, marginTop: 4 },
+  trendingRow: { gap: theme.space.md, paddingRight: theme.space.lg },
+  trendingCard: {
+    width: 158,
+    borderWidth: 1,
+    borderColor: theme.color.border,
+    borderRadius: theme.radius.lg,
+    backgroundColor: theme.color.surface,
+    overflow: "hidden",
+  },
+  trendingImg: { width: "100%", height: 118, backgroundColor: theme.color.surfaceSecondary },
+  trendingBody: { padding: theme.space.md, gap: 3 },
+  trendingStep: { fontSize: 9, letterSpacing: 1.5, color: theme.color.muted, textTransform: "uppercase", fontWeight: "700" },
+  trendingName: { fontSize: 13, fontWeight: "500", color: theme.color.onSurface, marginTop: 4, minHeight: 34 },
+  trendingBrand: { fontSize: 11, color: theme.color.muted },
+  trendingFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 6,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: theme.color.divider,
+  },
+  trendingPrice: { fontFamily: theme.font.serif, fontSize: 14, color: theme.color.brand },
+  trendingAttribution: { marginTop: theme.space.sm, fontSize: 10, color: theme.color.muted, fontStyle: "italic" },
 });
