@@ -38,6 +38,13 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="beauty"
+        options={{
+          title: "Beauty",
+          tabBarIcon: ({ color, size }) => <Feather name="feather" size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",

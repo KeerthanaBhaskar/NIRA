@@ -16,6 +16,8 @@ from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 from catalog import get_all_products, find_by_id, filter_products
 from regions import list_regions, normalize_region
 from live_products import get_trending
+from beauty import filter_beauty, find_beauty_by_id, CATEGORIES as BEAUTY_CATS
+from weather import fetch_weather, build_tip
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -75,6 +77,17 @@ class SavedRoutine(BaseModel):
 
 class IngredientExplainRequest(BaseModel):
     ingredient: str
+
+
+class WeatherTipRequest(BaseModel):
+    lat: float
+    lon: float
+
+
+class CoachAskRequest(BaseModel):
+    device_id: str
+    question: str
+    context: Optional[Dict[str, Any]] = None  # product/profile hints
 
 
 # ---------- Helpers ----------
@@ -196,6 +209,84 @@ async def trending(region: str = "US"):
     """Weekly-refreshed 'Trending in your region' rail, powered by
     Open Beauty Facts (ODbL)."""
     return await get_trending(db, region)
+
+
+@api_router.get("/beauty")
+async def beauty_list(
+    region: str = "US",
+    category: Optional[str] = None,
+    coverage: Optional[str] = None,
+    finish: Optional[str] = None,
+    skin_type: Optional[str] = None,
+):
+    return {
+        "region": normalize_region(region),
+        "categories": BEAUTY_CATS,
+        "products": filter_beauty(region=region, category=category, coverage=coverage, finish=finish, skin_type=skin_type),
+    }
+
+
+@api_router.get("/beauty/{product_id}")
+async def beauty_detail(product_id: str, region: str = "US"):
+    p = find_beauty_by_id(product_id, region=region)
+    if not p:
+        raise HTTPException(404, "Beauty product not found")
+    return p
+
+
+@api_router.post("/weather/tip")
+async def weather_tip(req: WeatherTipRequest):
+    w = fetch_weather(req.lat, req.lon)
+    if not w:
+        raise HTTPException(502, "Weather service unavailable")
+    return build_tip(w)
+
+
+@api_router.post("/coach/ask")
+async def coach_ask(req: CoachAskRequest):
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(500, "LLM key missing")
+    profile = await db.profiles.find_one({"device_id": req.device_id}, {"_id": 0}) or {}
+    skin = profile.get("skin_type", "normal")
+    concerns = ", ".join(profile.get("concerns", []) or []) or "none"
+    ctx = req.context or {}
+    product_ctx = ""
+    if ctx.get("product_name"):
+        product_ctx = f"\nUser is asking about: {ctx['product_name']} by {ctx.get('brand','')} (key ingredients: {', '.join(ctx.get('key_ingredients', []) or [])})."
+
+    system = (
+        "You are NIRA, a calm skincare coach. Reply in warm, plain English — one tight paragraph (≤80 words), "
+        "no lists unless asked, no clinical jargon. Reference the user's skin profile when relevant. "
+        "If a question is unsafe (e.g. mixing retinol with AHA/BHA, pregnancy risks), gently flag it. "
+        "After the paragraph, propose 3 short follow-up chips (≤5 words each) as STRICT JSON. "
+        "Return JSON ONLY: {\"answer\": \"...\", \"follow_ups\": [\"...\", \"...\", \"...\"]}."
+    )
+    user_text = (
+        f"User skin: {skin}. Concerns: {concerns}.{product_ctx}\n\nQuestion: {req.question.strip()}"
+    )
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY, session_id=f"coach-{req.device_id}-{uuid.uuid4()}",
+        system_message=system,
+    ).with_model("gemini", "gemini-2.5-flash")
+    try:
+        raw = await chat.send_message(UserMessage(text=user_text))
+    except Exception as e:
+        raise HTTPException(502, f"Coach unavailable: {e}")
+    text = str(raw).strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.lower().startswith("json"):
+            text = text[4:].strip()
+    if "{" in text and "}" in text:
+        text = text[text.index("{") : text.rindex("}") + 1]
+    try:
+        parsed = json.loads(text)
+    except Exception:
+        parsed = {"answer": str(raw)[:400], "follow_ups": []}
+    return {
+        "answer": parsed.get("answer", ""),
+        "follow_ups": (parsed.get("follow_ups") or [])[:3],
+    }
 
 
 @api_router.get("/products")

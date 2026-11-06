@@ -13,6 +13,7 @@ import SafetyBadges from "@/src/components/SafetyBadges";
 import RetailerLinks from "@/src/components/RetailerLinks";
 import IngredientSheet from "@/src/components/IngredientSheet";
 import { loadRegion, formatPrice } from "@/src/region-store";
+import AskNira from "@/src/components/AskNira";
 
 export default function ProductDetail() {
   const { id, swap } = useLocalSearchParams<{ id: string; swap?: string }>();
@@ -21,6 +22,7 @@ export default function ProductDetail() {
   const [alts, setAlts] = useState<Product[]>([]);
   const [showAll, setShowAll] = useState(false);
   const [selectedIngredient, setSelectedIngredient] = useState<string | null>(null);
+  const [askOpen, setAskOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -169,6 +171,17 @@ export default function ProductDetail() {
         visible={!!selectedIngredient}
         ingredient={selectedIngredient}
         onClose={() => setSelectedIngredient(null)}
+      />
+
+      <Pressable testID="product-ask-nira" onPress={() => setAskOpen(true)} style={{ position: "absolute", right: theme.space.lg, bottom: theme.space.xl, flexDirection: "row", gap: theme.space.sm, backgroundColor: theme.color.surfaceInverse, paddingHorizontal: 16, paddingVertical: 12, borderRadius: theme.radius.pill, alignItems: "center" }}>
+        <Feather name="message-circle" size={14} color={theme.color.onBrandPrimary} />
+        <Text style={{ color: theme.color.onBrandPrimary, fontSize: 12, fontWeight: "600" }}>Ask about this</Text>
+      </Pressable>
+
+      <AskNira
+        visible={askOpen}
+        onClose={() => setAskOpen(false)}
+        productContext={product ? { product_name: product.name, brand: product.brand, key_ingredients: product.key_ingredients } : undefined}
       />
     </SafeAreaView>
   );

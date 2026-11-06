@@ -5,6 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import * as Location from "expo-location";
 
 import { theme, typography } from "@/src/theme";
 import { api, getDeviceId } from "@/src/api";
@@ -13,6 +14,7 @@ import type { Profile, RoutineResponse } from "@/src/types";
 import { STEP_LABELS, CONCERN_LABELS } from "@/src/types";
 import { loadBudget, loadOverrides, applyOverrides } from "@/src/routine-store";
 import { loadRegion, formatPrice } from "@/src/region-store";
+import AskNira from "@/src/components/AskNira";
 
 const HERO =
   "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85";
@@ -48,6 +50,9 @@ export default function Home() {
   const [completed, setCompleted] = useState<Record<string, boolean>>({});
   const [trending, setTrending] = useState<TrendingResponse | null>(null);
   const [region, setRegion] = useState("US");
+  const [weatherTip, setWeatherTip] = useState<any>(null);
+  const [weatherDenied, setWeatherDenied] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
 
   const load = useCallback(async () => {
     const id = await getDeviceId();
@@ -104,6 +109,23 @@ export default function Home() {
   }
 
   const steps = mode === "am" ? amProducts : pmProducts;
+
+  const requestWeather = async () => {
+    const existing = await Location.getForegroundPermissionsAsync();
+    if (!existing.granted) {
+      if (!existing.canAskAgain) { setWeatherDenied(true); return; }
+      const r = await Location.requestForegroundPermissionsAsync();
+      if (!r.granted) { setWeatherDenied(true); return; }
+    }
+    try {
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
+      const tip = await api<any>("/weather/tip", {
+        method: "POST",
+        body: JSON.stringify({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      });
+      setWeatherTip(tip);
+    } catch { setWeatherDenied(true); }
+  };
 
   return (
     <SafeAreaView style={styles.root} edges={["top"]} testID="home-screen">
@@ -166,6 +188,24 @@ export default function Home() {
             </Pressable>
           </View>
         </View>
+
+        {!weatherDenied && (
+          weatherTip ? (
+            <View style={styles.weatherCard} testID="home-weather-tip">
+              <Feather name={weatherTip.icon || "sun"} size={18} color={theme.color.brand} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.weatherHead}>{weatherTip.headline}</Text>
+                <Text style={styles.weatherBody}>{weatherTip.body}</Text>
+                <Text style={styles.weatherMeta}>UV {weatherTip.uv_index ?? "-"} · Humidity {weatherTip.humidity ?? "-"}%</Text>
+              </View>
+            </View>
+          ) : (
+            <Pressable testID="home-weather-ask" onPress={requestWeather} style={styles.weatherAsk}>
+              <Feather name="map-pin" size={14} color={theme.color.onSurface} />
+              <Text style={styles.weatherAskTxt}>Tune today&apos;s ritual to your weather</Text>
+            </Pressable>
+          )
+        )}
 
         {steps.length === 0 ? (
           <View style={styles.empty}>
@@ -238,6 +278,17 @@ export default function Home() {
 
         <View style={{ height: theme.space.xxl }} />
       </ScrollView>
+
+      <Pressable
+        testID="home-ask-nira"
+        onPress={() => setAskOpen(true)}
+        style={styles.askChip}
+      >
+        <Feather name="message-circle" size={16} color={theme.color.onBrandPrimary} />
+        <Text style={styles.askChipTxt}>Ask NIRA</Text>
+      </Pressable>
+
+      <AskNira visible={askOpen} onClose={() => setAskOpen(false)} />
     </SafeAreaView>
   );
 }
@@ -352,4 +403,12 @@ const styles = StyleSheet.create({
   },
   trendingPrice: { fontFamily: theme.font.serif, fontSize: 14, color: theme.color.brand },
   trendingAttribution: { marginTop: theme.space.sm, fontSize: 10, color: theme.color.muted, fontStyle: "italic" },
+  weatherCard: { flexDirection: "row", gap: theme.space.md, padding: theme.space.md, backgroundColor: theme.color.surfaceSecondary, borderRadius: theme.radius.md, marginBottom: theme.space.md, alignItems: "flex-start" },
+  weatherHead: { fontSize: 14, fontWeight: "600", color: theme.color.onSurface, marginBottom: 2 },
+  weatherBody: { fontSize: 13, color: theme.color.onSurfaceSecondary, lineHeight: 18 },
+  weatherMeta: { fontSize: 10, color: theme.color.muted, marginTop: 4, letterSpacing: 0.5 },
+  weatherAsk: { flexDirection: "row", gap: theme.space.sm, padding: theme.space.md, borderWidth: 1, borderColor: theme.color.border, borderRadius: theme.radius.md, marginBottom: theme.space.md, alignItems: "center", borderStyle: "dashed" },
+  weatherAskTxt: { fontSize: 13, color: theme.color.onSurface, fontWeight: "500" },
+  askChip: { position: "absolute", right: theme.space.lg, bottom: theme.space.md, flexDirection: "row", gap: theme.space.sm, backgroundColor: theme.color.surfaceInverse, paddingHorizontal: 16, paddingVertical: 12, borderRadius: theme.radius.pill, alignItems: "center" },
+  askChipTxt: { color: theme.color.onBrandPrimary, fontSize: 13, fontWeight: "600" },
 });

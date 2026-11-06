@@ -719,3 +719,139 @@ class TestTrending:
         data = r.json()
         for p in data.get("products", []):
             assert "_id" not in p
+
+
+# ---------- Iteration 10: Beauty catalog ----------
+class TestBeauty:
+    def test_beauty_us_foundation(self):
+        r = requests.get(f"{API}/beauty", params={"region": "US", "category": "foundation"}, timeout=30)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert data["region"] == "US"
+        assert "categories" in data and "foundation" in data["categories"]
+        prods = data["products"]
+        assert len(prods) > 0
+        # verify USD currency + Amazon with keerthanabhas-20 tag
+        found_us_tag = False
+        for p in prods:
+            assert "_id" not in p
+            assert p["currency"] == "USD"
+            assert p["currency_symbol"] == "$"
+            assert isinstance(p["price_local"], int)
+            assert "safety_flags" in p
+            for k in ("pregnancy_safe", "fragrance_free", "non_comedogenic"):
+                assert k in p["safety_flags"]
+            if p["category"] == "foundation":
+                assert "coverage" in p and "finish" in p
+            amazon = next((x for x in p["retailers"] if x["name"] == "Amazon"), None)
+            assert amazon is not None
+            if "tag=keerthanabhas-20" in amazon["url"]:
+                found_us_tag = True
+        assert found_us_tag, "No Amazon retailer carried keerthanabhas-20 tag for US"
+
+    def test_beauty_in_foundation_brands(self):
+        r = requests.get(f"{API}/beauty", params={"region": "IN", "category": "foundation"}, timeout=30)
+        assert r.status_code == 200
+        prods = r.json()["products"]
+        assert len(prods) > 0
+        brands = {p["brand"] for p in prods}
+        # Must contain IN-local brands
+        assert "SUGAR Cosmetics" in brands or "Nykaa Cosmetics" in brands, brands
+        # Must NOT contain non-IN brands
+        assert "Charlotte Tilbury" not in brands
+        assert "Fenty Beauty" not in brands
+        for p in prods:
+            assert p["currency"] == "INR"
+            amazon = next(x for x in p["retailers"] if x["name"] == "Amazon")
+            assert "amazon.in" in amazon["url"]
+
+    def test_beauty_us_foundation_coverage_matte(self):
+        # 'matte' is a finish; passing as coverage should return few/no results — must not crash
+        r = requests.get(f"{API}/beauty", params={
+            "region": "US", "category": "foundation", "coverage": "matte"
+        }, timeout=30)
+        assert r.status_code == 200
+        prods = r.json()["products"]
+        # Accept either empty or correctly-filtered (coverage==matte, which won't match our data)
+        for p in prods:
+            assert p.get("coverage") == "matte"
+
+    def test_beauty_us_foundation_skin_type_oily_reorders(self):
+        r = requests.get(f"{API}/beauty", params={
+            "region": "US", "category": "foundation", "skin_type": "oily"
+        }, timeout=30)
+        assert r.status_code == 200
+        prods = r.json()["products"]
+        assert len(prods) > 1
+        # Products suiting oily must appear before non-suiting
+        suits_oily = [i for i, p in enumerate(prods) if "oily" in p.get("suits", [])]
+        non_suits = [i for i, p in enumerate(prods) if "oily" not in p.get("suits", [])]
+        if suits_oily and non_suits:
+            assert max(suits_oily) < min(non_suits), f"ordering wrong: suits@{suits_oily} non@{non_suits}"
+
+    def test_beauty_detail_uk_gbp(self):
+        # Use a seed product available in UK
+        r = requests.get(f"{API}/beauty/ct-magic-foundation", params={"region": "UK"}, timeout=15)
+        assert r.status_code == 200, r.text
+        p = r.json()
+        assert p["currency"] == "GBP"
+        assert p["currency_symbol"] == "\u00a3"
+        assert isinstance(p["price_local"], int)
+        amazon = next(x for x in p["retailers"] if x["name"] == "Amazon")
+        assert "amazon.co.uk" in amazon["url"]
+
+    def test_beauty_detail_404(self):
+        r = requests.get(f"{API}/beauty/does-not-exist", timeout=15)
+        assert r.status_code == 404
+
+
+# ---------- Iteration 10: Weather tip ----------
+class TestWeatherTip:
+    def test_weather_tip_valid_coords(self):
+        r = requests.post(f"{API}/weather/tip", json={"lat": 40.7, "lon": -74.0}, timeout=15)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        for k in ("headline", "body", "icon", "uv_index", "humidity", "temperature"):
+            assert k in data, f"missing {k}"
+        assert isinstance(data["headline"], str) and len(data["headline"]) > 0
+        assert isinstance(data["body"], str) and len(data["body"]) > 0
+        assert data["icon"] in ("sun", "wind", "droplet", "cloud")
+
+    def test_weather_tip_invalid_coords_no_crash(self):
+        # Open-Meteo should either return 200 with some stub current data or non-200.
+        # Either way our endpoint must not 500.
+        r = requests.post(f"{API}/weather/tip", json={"lat": 999, "lon": 999}, timeout=15)
+        assert r.status_code in (200, 502), r.text
+
+
+# ---------- Iteration 10: Coach ask (Gemini 2.5 Flash) ----------
+class TestCoachAsk:
+    def test_coach_ask_basic(self):
+        did = f"TEST_coach_{uuid.uuid4()}"
+        r = requests.post(f"{API}/coach/ask", json={
+            "device_id": did,
+            "question": "Can I mix retinol with BHA?",
+        }, timeout=60)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert "answer" in data and "follow_ups" in data
+        assert isinstance(data["answer"], str) and len(data["answer"]) > 0
+        assert len(data["answer"]) <= 400 or len(data["answer"]) <= 500  # tolerant
+        assert isinstance(data["follow_ups"], list)
+        assert len(data["follow_ups"]) <= 3
+
+    def test_coach_ask_with_product_context(self):
+        did = f"TEST_coach_ctx_{uuid.uuid4()}"
+        r = requests.post(f"{API}/coach/ask", json={
+            "device_id": did,
+            "question": "Is this good for dry skin?",
+            "context": {
+                "product_name": "Hydrating Cleanser",
+                "brand": "CeraVe",
+                "key_ingredients": ["Ceramides", "Hyaluronic Acid"],
+            }
+        }, timeout=60)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert isinstance(data["answer"], str) and len(data["answer"]) > 0
+        assert isinstance(data["follow_ups"], list)
