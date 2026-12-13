@@ -76,7 +76,7 @@ export default function ProductDetail() {
         </View>
 
         <View style={styles.imgWrap}>
-          <MoodImage step={product.step} style={styles.img} />
+          <MoodImage step={product.step} productId={product.id} style={styles.img} />
         </View>
 
         <View style={styles.body}>
@@ -196,7 +196,7 @@ export default function ProductDetail() {
                   style={styles.altRow}
                   onPress={() => router.replace(`/product/${a.id}`)}
                 >
-                  <MoodImage step={a.step} style={styles.altImg} />
+                  <MoodImage step={a.step} productId={a.id} style={styles.altImg} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.altName} numberOfLines={1}>{a.name}</Text>
                     <Text style={styles.altBrand}>{a.brand} · {formatPrice(a)}</Text>

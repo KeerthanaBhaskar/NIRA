@@ -233,7 +233,7 @@ export default function Home() {
                   <Text style={styles.stepIdxTxt}>{String(idx + 1).padStart(2, "0")}</Text>
                 </View>
                 <Pressable testID={`home-step-open-${idx}`} onPress={() => router.push(`/product/${p.id}`)}>
-                  <MoodImage step={p.step} style={styles.stepImg} />
+                  <MoodImage step={p.step} productId={p.id} style={styles.stepImg} />
                 </Pressable>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.stepStep}>{STEP_LABELS[p.step] || p.step}</Text>
@@ -263,7 +263,7 @@ export default function Home() {
                   style={styles.trendingCard}
                   onPress={() => router.push(`/product/${tp.id}?step=${tp.step}`)}
                 >
-                  <MoodImage step={tp.step} style={styles.trendingImg} />
+                  <MoodImage step={tp.step} variant={idx} style={styles.trendingImg} />
                   <View style={styles.trendingBody}>
                     <Text style={styles.trendingStep}>{STEP_LABELS[tp.step] || tp.step}</Text>
                     <Text style={styles.trendingName} numberOfLines={2}>{tp.name}</Text>

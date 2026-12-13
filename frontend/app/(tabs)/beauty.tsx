@@ -123,7 +123,7 @@ export default function Beauty() {
             style={[styles.card, { maxWidth: `${100 / columns}%` }]}
             onPress={() => router.push(`/product/${item.id}`)}
           >
-            <MoodImage step={item.category} style={styles.img} />
+            <MoodImage step={item.category} productId={item.id} style={styles.img} />
             <Text style={styles.catPill}>{CATEGORIES.find((c) => c.k === item.category)?.label || item.category}</Text>
             <Text style={styles.name} numberOfLines={2}>{item.name}</Text>
             <Text style={styles.brand}>{item.brand}</Text>

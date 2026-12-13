@@ -5,7 +5,7 @@ also carries retailer_links for affiliate revenue."""
 import os
 import re
 
-from regions import stockists_for, review_sources_for, normalize_region, convert_price, region_meta
+from regions import region_available, stockists_for, review_sources_for, normalize_region, convert_price, region_meta
 from live_catalog import apply_live
 
 # --- Ingredient safety helpers ---
@@ -594,6 +594,62 @@ _RAW_PRODUCTS = [
         "ingredients": ["Water", "L-Ascorbic Acid", "Ethoxydiglycol", "Ferulic Acid", "Tocopherol", "Sodium Hyaluronate"],
         "regions": ["CA", "US"],
     },
+    # ============= OBF-VERIFIED ADDITIONS (live packshot + ingredients) =============
+    {"id": "cln-cerave-foaming", "name": "Foaming Facial Cleanser", "brand": "CeraVe", "step": "cleanser", "tier": "drugstore",
+     "price": 15, "time_of_day": ["am", "pm"], "suits": ["oily", "combination", "normal"], "targets": ["oiliness", "acne"],
+     "why_it_fits": "A gel-to-foam cleanser that lifts excess oil while ceramides and niacinamide keep the barrier calm.",
+     "key_ingredients": ["Ceramides", "Niacinamide", "Hyaluronic Acid"],
+     "ingredients": ["Aqua", "Cocamidopropyl Hydroxysultaine", "Glycerin", "Sodium Lauroyl Sarcosinate", "Niacinamide", "Ceramide NP", "Sodium Hyaluronate"]},
+    {"id": "cln-cerave-renewing-sa", "name": "Renewing SA Cleanser", "brand": "CeraVe", "step": "cleanser", "tier": "drugstore",
+     "price": 15, "time_of_day": ["pm"], "suits": ["oily", "combination", "acne_prone"], "targets": ["acne", "texture", "large_pores"],
+     "why_it_fits": "Salicylic acid gently clears pores and smooths bumpy texture without stripping.",
+     "key_ingredients": ["Salicylic Acid", "Ceramides", "Niacinamide"],
+     "ingredients": ["Aqua", "Cocamidopropyl Hydroxysultaine", "Glycerin", "Salicylic Acid", "Niacinamide", "Ceramide NP"]},
+    {"id": "cln-lrp-toleriane", "name": "Toleriane Hydrating Gentle Cleanser", "brand": "La Roche-Posay", "step": "cleanser", "tier": "drugstore",
+     "price": 17, "time_of_day": ["am", "pm"], "suits": ["dry", "sensitive", "normal"], "targets": ["dryness", "redness"],
+     "why_it_fits": "Milky, fragrance-free cleanser with thermal spring water — ideal for reactive or dry skin.",
+     "key_ingredients": ["Ceramide NP", "Niacinamide", "Glycerin"],
+     "ingredients": ["Aqua", "Glycerin", "Pentaerythrityl Tetraethylhexanoate", "Ceramide NP", "Niacinamide"]},
+    {"id": "cln-avene-cleanance", "name": "Cleanance Cleansing Gel", "brand": "Avène", "step": "cleanser", "tier": "drugstore",
+     "price": 20, "time_of_day": ["am", "pm"], "suits": ["oily", "combination", "acne_prone"], "targets": ["oiliness", "acne"],
+     "why_it_fits": "Soap-free purifying gel that cuts shine while Avène thermal water soothes.",
+     "key_ingredients": ["Avène Thermal Spring Water", "Zinc Gluconate"],
+     "ingredients": ["Avene Thermal Spring Water", "Sodium Laureth Sulfate", "Glycerin", "Zinc Gluconate", "Coco-Glucoside"]},
+    {"id": "cln-bioderma-sensibio", "name": "Sensibio H2O Micellar Water", "brand": "Bioderma", "step": "cleanser", "tier": "drugstore",
+     "price": 16, "time_of_day": ["am", "pm"], "suits": ["sensitive", "dry", "normal", "combination"], "targets": ["redness"],
+     "why_it_fits": "The original micellar water — lifts makeup and SPF with no rinsing or rubbing.",
+     "key_ingredients": ["Micelles", "Cucumber Extract"],
+     "ingredients": ["Aqua", "PEG-6 Caprylic/Capric Glycerides", "Fructooligosaccharides", "Mannitol", "Xylitol", "Cucumis Sativus Fruit Extract"]},
+    {"id": "cln-ordinary-squalane", "name": "Squalane Cleanser", "brand": "The Ordinary", "step": "cleanser", "tier": "drugstore",
+     "price": 10, "time_of_day": ["pm"], "suits": ["dry", "normal", "sensitive"], "targets": ["dryness"],
+     "why_it_fits": "Balm-to-oil cleanser that melts makeup and leaves skin soft, never tight.",
+     "key_ingredients": ["Squalane", "Sucrose Esters"],
+     "ingredients": ["Squalane", "Aqua", "Coco-Caprylate/Caprate", "Glycerin", "Sucrose Stearate"]},
+    {"id": "ser-ordinary-lactic", "name": "Lactic Acid 10% + HA", "brand": "The Ordinary", "step": "serum", "tier": "drugstore",
+     "price": 9, "time_of_day": ["pm"], "suits": ["normal", "dry", "combination"], "targets": ["dullness", "texture", "hyperpigmentation"],
+     "why_it_fits": "A gentle AHA that resurfaces dull skin overnight, with hyaluronic acid to cushion it.",
+     "key_ingredients": ["Lactic Acid", "Hyaluronic Acid"],
+     "ingredients": ["Aqua", "Lactic Acid", "Glycerin", "Sodium Hydroxide", "Sodium Hyaluronate Crosspolymer"]},
+    {"id": "moi-ordinary-nmf", "name": "Natural Moisturizing Factors + HA", "brand": "The Ordinary", "step": "moisturizer", "tier": "drugstore",
+     "price": 9, "time_of_day": ["am", "pm"], "suits": ["normal", "combination", "oily", "dry"], "targets": ["dehydration"],
+     "why_it_fits": "Lightweight, non-greasy cream built from the skin's own moisturizing factors.",
+     "key_ingredients": ["Amino Acids", "Hyaluronic Acid", "Ceramides"],
+     "ingredients": ["Aqua", "Caprylic/Capric Triglyceride", "Cetyl Alcohol", "Propanediol", "Stearyl Alcohol", "Glycerin", "Sodium Hyaluronate"]},
+    {"id": "moi-neutrogena-aqua-gel", "name": "Hydro Boost Aqua-Gel", "brand": "Neutrogena", "step": "moisturizer", "tier": "drugstore",
+     "price": 20, "time_of_day": ["am", "pm"], "suits": ["oily", "combination", "normal"], "targets": ["dehydration", "oiliness"],
+     "why_it_fits": "A bouncy, oil-free gel that floods skin with hyaluronic acid and never feels heavy.",
+     "key_ingredients": ["Hyaluronic Acid", "Glycerin"],
+     "ingredients": ["Aqua", "Dimethicone", "Glycerin", "Sodium Hyaluronate", "Phenoxyethanol"]},
+    {"id": "moi-lrp-cicaplast", "name": "Cicaplast Baume B5", "brand": "La Roche-Posay", "step": "moisturizer", "tier": "drugstore",
+     "price": 16, "time_of_day": ["pm"], "suits": ["dry", "sensitive"], "targets": ["dryness", "redness"],
+     "why_it_fits": "A cult repair balm with panthenol and madecassoside for irritated, over-exfoliated skin.",
+     "key_ingredients": ["Panthenol", "Madecassoside", "Shea Butter"],
+     "ingredients": ["Aqua", "Hydrogenated Polydecene", "Panthenol", "Butyrospermum Parkii Butter", "Glycerin", "Madecassoside"]},
+    {"id": "spf-cerave-am-lotion", "name": "AM Facial Moisturizing Lotion SPF 30", "brand": "CeraVe", "step": "sunscreen", "tier": "drugstore",
+     "price": 18, "time_of_day": ["am"], "suits": ["normal", "dry", "combination", "sensitive"], "targets": ["sun_damage", "dryness"],
+     "why_it_fits": "Moisturizer and SPF 30 in one step, with ceramides and niacinamide.",
+     "key_ingredients": ["Ceramides", "Niacinamide", "Zinc Oxide"],
+     "ingredients": ["Aqua", "Homosalate", "Glycerin", "Octocrylene", "Niacinamide", "Ceramide NP", "Zinc Oxide"]},
 ]
 
 
@@ -613,7 +669,7 @@ _BASE_PRODUCTS = [_base_product(p) for p in _RAW_PRODUCTS]
 
 
 def _available(p, region):
-    return region in p.get("regions", ALL_REGIONS)
+    return region_available(p.get("regions", ALL_REGIONS), region)
 
 
 def _with_retailers(p, region):

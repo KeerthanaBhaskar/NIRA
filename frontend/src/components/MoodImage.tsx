@@ -2,6 +2,7 @@ import { View, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
 
 import { theme } from "@/src/theme";
+import { PRODUCT_MOODS } from "@/src/product-moods";
 
 // Label-free, glazed-skin mood shots per step/category (generated, bundled).
 const MOODS: Record<string, number> = {
@@ -18,10 +19,21 @@ const MOODS: Record<string, number> = {
   trending: require("../../assets/images/cat-trending.jpg"),
 };
 
-export default function MoodImage({ step, style, testID }: { step?: string; style: StyleProp<ViewStyle>; testID?: string }) {
+const STEP_PREFIX: Record<string, string> = { cleanser: "cln-", toner: "ton-", serum: "srm-", moisturizer: "moi-", sunscreen: "spf-" };
+
+function variantFor(step: string | undefined, variant: number): number | undefined {
+  const prefix = STEP_PREFIX[step || ""];
+  if (!prefix) return undefined;
+  const pool = Object.keys(PRODUCT_MOODS).filter((k) => k.startsWith(prefix));
+  return pool.length ? PRODUCT_MOODS[pool[variant % pool.length]] : undefined;
+}
+
+/** Each curated product has its own mood shot; live/trending items fall back to their category's. */
+export default function MoodImage({ step, productId, variant, style, testID }: { step?: string; productId?: string; variant?: number; style: StyleProp<ViewStyle>; testID?: string }) {
+  const source = (productId && PRODUCT_MOODS[productId]) || (variant !== undefined && variantFor(step, variant)) || MOODS[step || ""] || MOODS.trending;
   return (
     <View style={[style, styles.frame]} testID={testID || `mood-${step}`}>
-      <Image source={MOODS[step || ""] ?? MOODS.trending} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
+      <Image source={source} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
     </View>
   );
 }

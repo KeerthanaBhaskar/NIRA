@@ -6,7 +6,7 @@ retailers that genuinely carry each brand in the user's region.
 
 from __future__ import annotations
 
-from regions import normalize_region, convert_price, region_meta, stockists_for, review_sources_for
+from regions import region_available, normalize_region, convert_price, region_meta, stockists_for, review_sources_for
 from live_catalog import apply_live
 
 CATEGORIES = ["skin_tint", "tinted_spf", "cheek", "powder", "lip_treatment"]
@@ -54,6 +54,12 @@ _SEED = [
      "skin_benefit": "Drugstore tint with high SPF and vitamin C for a fresh, breathable finish."},
 
     # --- Tinted SPF ---
+    {"id": "bt-eucerin-oil-control-tinted", "name": "Sun Oil Control Tinted SPF 50+", "brand": "Eucerin", "category": "tinted_spf",
+     "coverage": "light", "finish": "natural", "price": 22, "regions": ["UK", "DE", "AU", "CA"],
+     "suits": ["oily", "combination", "acne_prone"], "targets": ["oiliness", "acne", "sun_damage"],
+     "key_ingredients": ["Licochalcone A", "Carnitine"],
+     "ingredients": ["Aqua", "Alcohol Denat.", "Silica", "Glycyrrhiza Inflata Root Extract", "Carnitine", "Iron Oxides"],
+     "skin_benefit": "Dry-touch tinted SPF 50+ that keeps oily, blemish-prone skin matte for hours."},
     {"id": "bt-elta-tinted", "name": "UV Clear Tinted Broad-Spectrum SPF 46", "brand": "EltaMD", "category": "tinted_spf",
      "coverage": "sheer", "finish": "natural", "price": 41, "regions": ["US", "CA"],
      "suits": ["oily", "combination", "sensitive", "acne_prone"], "targets": ["acne", "redness", "sun_damage"],
@@ -106,8 +112,26 @@ _SEED = [
      "key_ingredients": ["Shea Butter", "Jojoba Oil"],
      "ingredients": ["Shea Butter", "Simmondsia Chinensis Seed Oil", "Tocopherol"],
      "skin_benefit": "Made for sensitive and eczema-prone skin — a soothing, sheer balm tint."},
+    {"id": "bt-elf-putty-blush", "name": "Putty Blush", "brand": "e.l.f.", "category": "cheek",
+     "coverage": "sheer", "finish": "satin", "price": 7, "regions": ["IN", "US", "CA", "UK", "AU"],
+     "suits": ["dry", "normal", "combination"], "targets": ["dullness"],
+     "key_ingredients": ["Argan Oil", "Vitamin E"],
+     "ingredients": ["Dimethicone", "Argania Spinosa Kernel Oil", "Tocopheryl Acetate", "Mica"],
+     "skin_benefit": "Whipped putty blush with argan oil and vitamin E that melts into a sheer, skin-like flush."},
+    {"id": "bt-kay-beauty-cheek-tint", "name": "Hydrating Blush Cheek Tint", "brand": "Kay Beauty", "category": "cheek",
+     "coverage": "sheer", "finish": "dewy", "price": 10, "regions": ["IN"],
+     "suits": ["dry", "normal", "combination"], "targets": ["dullness", "dehydration"],
+     "key_ingredients": ["Hyaluronic Acid", "Vitamin E"],
+     "ingredients": ["Water", "Glycerin", "Sodium Hyaluronate", "Tocopherol"],
+     "skin_benefit": "Lightweight hydrating tint made for Indian skin tones and humid days."},
 
     # --- Skincare powder ---
+    {"id": "bt-elf-halo-powder", "name": "Halo Glow Setting Powder", "brand": "e.l.f.", "category": "powder",
+     "coverage": "sheer", "finish": "natural", "price": 9, "regions": ["IN", "US", "CA", "UK", "AU"],
+     "suits": ["oily", "combination", "normal"], "targets": ["oiliness", "large_pores"],
+     "key_ingredients": ["Hyaluronic Acid", "Squalane"],
+     "ingredients": ["Silica", "Mica", "Sodium Hyaluronate", "Squalane"],
+     "skin_benefit": "Talc-free blurring powder with hyaluronic acid so it softens shine without drying."},
     {"id": "bt-supergoop-resetting", "name": "(Re)setting 100% Mineral Powder SPF 35", "brand": "Supergoop!", "category": "powder",
      "coverage": "sheer", "finish": "natural", "price": 34, "regions": WEST,
      "suits": ["oily", "combination", "normal", "sensitive"], "targets": ["oiliness", "sun_damage"],
@@ -185,7 +209,7 @@ def filter_beauty(region: str = "US", category: str | None = None, coverage: str
                    finish: str | None = None, skin_type: str | None = None,
                    concerns: list[str] | None = None) -> list[dict]:
     region = normalize_region(region)
-    pool = [p for p in _SEED if region in p["regions"]]
+    pool = [p for p in _SEED if region_available(p["regions"], region)]
     if category:
         pool = [p for p in pool if p["category"] == category]
     if coverage:
@@ -201,7 +225,7 @@ def filter_beauty(region: str = "US", category: str | None = None, coverage: str
 
 def categories_in(region: str) -> list[str]:
     region = normalize_region(region)
-    present = {p["category"] for p in _SEED if region in p["regions"]}
+    present = {p["category"] for p in _SEED if region_available(p["regions"], region)}
     return [c for c in CATEGORIES if c in present]
 
 

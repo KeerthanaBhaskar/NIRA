@@ -282,7 +282,7 @@ export default function RoutineScreen() {
                     onPress={() => chooseSwap(item)}
                     style={styles.swapRow}
                   >
-                    <MoodImage step={item.step} style={styles.swapImg} />
+                    <MoodImage step={item.step} productId={item.id} style={styles.swapImg} />
                     <View style={{ flex: 1 }}>
                       <View style={styles.swapMeta}>
                         <Text style={styles.swapTier}>{item.tier.toUpperCase()}</Text>
@@ -340,7 +340,7 @@ function RoutineCard({
         )}
       </View>
       <View style={styles.cardBody}>
-        <MoodImage step={product.step} style={styles.cardImg} />
+        <MoodImage step={product.step} productId={product.id} style={styles.cardImg} />
         <View style={{ flex: 1 }}>
           <Text style={styles.cardName}>{product.name}</Text>
           <Text style={styles.cardBrand}>{product.brand} · {formatPrice(product)}</Text>

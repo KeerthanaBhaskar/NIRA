@@ -46,7 +46,7 @@ REGIONS = {
         "amazon_domain": "amazon.co.uk",
         "tag_env": "AMAZON_TAG_UK",
         "extras": [
-            {"name": "Boots", "url_template": "https://www.boots.com/search/{q}"},
+            {"name": "Boots", "url_template": "https://www.boots.com/sitesearch?searchTerm={q}"},
             {"name": "Cult Beauty", "url_template": "https://www.cultbeauty.com/search?q={q}"},
         ],
     },
@@ -89,7 +89,41 @@ REGIONS = {
             {"name": "Shoppers Drug Mart", "url_template": "https://beauty.shoppersdrugmart.ca/search?text={q}"},
         ],
     },
+    "NL": {
+        "label": "Netherlands",
+        "flag": "🇳🇱",
+        "currency": "EUR",
+        "currency_symbol": "€",
+        "fx_from_usd": 0.92,
+        "amazon_domain": "amazon.nl",
+        "tag_env": "AMAZON_TAG_NL",
+        "extras": [
+            {"name": "Douglas", "url_template": "https://www.douglas.nl/nl/search?q={q}"},
+            {"name": "Kruidvat", "url_template": "https://www.kruidvat.nl/search?q={q}"},
+        ],
+    },
+    "FR": {
+        "label": "France",
+        "flag": "🇫🇷",
+        "currency": "EUR",
+        "currency_symbol": "€",
+        "fx_from_usd": 0.92,
+        "amazon_domain": "amazon.fr",
+        "tag_env": "AMAZON_TAG_FR",
+        "extras": [
+            {"name": "Sephora France", "url_template": "https://www.sephora.fr/recherche?q={q}"},
+            {"name": "Nocibé", "url_template": "https://www.nocibe.fr/fr/search?q={q}"},
+            {"name": "Notino", "url_template": "https://www.notino.fr/search.asp?exps={q}"},
+        ],
+    },
 }
+
+# New EU regions share product availability with these catalog regions.
+REGION_ALIASES = {"NL": ["DE", "UK"], "FR": ["DE", "UK"]}
+
+
+def region_available(product_regions: list, region: str) -> bool:
+    return region in product_regions or any(r in product_regions for r in REGION_ALIASES.get(region, []))
 
 
 # ISO country codes → app region. Used for auto-detection.
@@ -98,7 +132,7 @@ COUNTRY_TO_REGION = {
     "GB": "UK", "UK": "UK", "IE": "UK",
     "AU": "AU", "NZ": "AU",
     "DE": "DE", "AT": "DE", "CH": "DE",
-    "FR": "DE", "IT": "DE", "ES": "DE", "NL": "DE", "BE": "DE",
+    "FR": "FR", "IT": "DE", "ES": "DE", "NL": "NL", "BE": "NL", "LU": "FR",
 }
 
 
@@ -189,6 +223,9 @@ BRAND_STOCKISTS = {
     "laura mercier": ["Sephora", "Ulta", "Nykaa", "Boots", "Douglas"],
     "e.l.f.": ["Ulta", "Nykaa", "Boots", "Chemist Warehouse", "Shoppers Drug Mart"],
     "lakmé": ["Nykaa", "Tira"],
+    "kay beauty": ["Nykaa"],
+    "avène": ["Boots", "Nykaa", "Chemist Warehouse", "Shoppers Drug Mart", "Flaconi", "Notino"],
+    "bioderma": ["Boots", "Nykaa", "Tira", "Chemist Warehouse", "Flaconi", "Notino", "Kruidvat"],
     "kosas": ["Sephora", "Cult Beauty"],
     "maybelline": ["Ulta", "Nykaa", "Tira", "Boots", "Chemist Warehouse", "Douglas", "Flaconi", "Shoppers Drug Mart"],
     "glossier": ["Sephora"],
@@ -205,6 +242,18 @@ BRAND_STOCKISTS = {
 }
 
 # Brands that don't sell through Amazon — never show an Amazon button.
+_EXTRA_STOCKISTS = {
+    "Kruidvat": ["cerave", "la roche-posay", "neutrogena", "nivea", "maybelline", "essence", "eucerin", "vichy"],
+    "Notino": ["cerave", "la roche-posay", "the ordinary", "paula's choice", "vichy", "nivea", "eucerin", "kiehl's",
+               "clinique", "nars", "benefit", "laneige", "maybelline", "essence", "laura mercier", "la mer", "babor"],
+    "Nocibé": ["clinique", "nars", "benefit", "laura mercier", "kiehl's", "la mer", "babor"],
+    "Sephora France": ["drunk elephant", "the ordinary", "fresh", "nars", "benefit", "clinique", "laura mercier",
+                       "rare beauty", "supergoop!", "laneige", "kiehl's"],
+}
+for _store, _brands in _EXTRA_STOCKISTS.items():
+    for _b in _brands:
+        BRAND_STOCKISTS.setdefault(_b, []).append(_store)
+
 NO_AMAZON = {"glossier", "rare beauty", "rhode", "beauty pie", "drunk elephant", "thrive causemetics"}
 
 # Brands that sell direct; shown as an "Official site" button.

@@ -35,7 +35,7 @@ function detectRegionFromLocale(): string {
       US: "US", CA: "CA", IN: "IN",
       GB: "UK", UK: "UK", IE: "UK",
       AU: "AU", NZ: "AU",
-      DE: "DE", AT: "DE", CH: "DE", FR: "DE", IT: "DE", ES: "DE", NL: "DE", BE: "DE",
+      DE: "DE", AT: "DE", CH: "DE", FR: "FR", LU: "FR", IT: "DE", ES: "DE", NL: "NL", BE: "NL",
     };
     return map[country] || "US";
   } catch {

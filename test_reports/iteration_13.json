@@ -1,0 +1,35 @@
+{
+  "summary": "Iteration 13 tested backend and frontend. Backend: 63/63 tests pass (21 in the new test_iter13_regions_nl_fr_boots.py, plus the iteration 12 and live-catalog suites). The UK Boots bug is fixed. For UK products and beauty items, the Boots retailer and review URLs are https://www.boots.com/sitesearch?searchTerm=<q>. In the UI, tapping retailer-boots on /product/cln-cerave-foaming calls window.open with exactly that URL. /api/regions includes NL (Netherlands) and FR (France), both EUR and €. For NL and FR, products and beauty items show € with price_local = round(usd*0.92), and their retailer hosts are only amazon.nl, douglas.nl and kruidvat.nl for NL, and amazon.fr, sephora.fr, nocibe.fr and notino.fr for FR. No product has 0 retailers in US, UK, IN, NL or FR. IN beauty has cheek (bt-elf-putty-blush, bt-kay-beauty-cheek-tint) and powder (bt-elf-halo-powder), and the category filters work. The live catalog log shows 26/68 matched. cln-cerave-foaming, moi-neutrogena-aqua-gel and spf-cerave-am-lotion are live=true with OBF images, and the product-packaging thumb loads the real photo (naturalWidth > 0). Frontend at 375x667: the Region screen lists Netherlands and France. Choosing NL from Profile saves it (profile shows Netherlands) and Home, Routine (budget €230) and Beauty show € prices. Choosing FR gives Amazon and Notino on the LRP Cicaplast detail. In the IN Beauty tab, the Skincare Blush and Skin Powder chips (44px) show products. Beauty cards in the same category all have different images (US: skin_tint 4/4, tinted_spf 3/3, cheek 3/3, powder 4/4, lip 2/2 unique). Home steps, routine cards, swap-sheet rows and the detail hero each use their own per-product mood image. The 68 product mood jpgs are all different files (unique md5). Regression passed: the 8-question quiz saved the profile and routed home with €, the coach answered (1 LLM call) and the profile works. No page errors.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "regions.py:75 vs :101", "issue": "Douglas DE searches with ?text= but Douglas NL searches with ?q=. Both run on the same platform, so check that douglas.nl/nl/search?q= really returns results. This could not be verified from the server (403)."},
+      {"endpoint": "backend/.env", "issue": "AMAZON_TAG_NL and AMAZON_TAG_FR keys are missing. Other regions have empty keys. NL and FR fall back to AMAZON_AFFILIATE_TAG (a US-style tag), which amazon.nl and amazon.fr won't credit because Associates tags are per marketplace."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Home trending", "issues": ["Live and trending cards still fall back to category moods, so the same cat-moisturizer or cat-sunscreen image repeats 3-4 times in the horizontal row."]},
+      {"screen": "Routine swap sheet", "issues": ["Carried over from iteration 12: the 'Current' row price sits out of line with the other rows."]},
+      {"screen": "Beauty mood images", "issues": ["Some per-product mood shots (for example bt-elf-putty-blush) include small dropper bottles. They have no labels, but the user earlier asked for no bottle-style imagery."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter13_regions_nl_fr_boots.py", "/app/test_reports/pytest/pytest_iter13.xml"],
+  "action_items": [
+    "Optional: add AMAZON_TAG_NL and AMAZON_TAG_FR keys to backend/.env so the NL and FR marketplaces get their own tags.",
+    "Optional: check that the Douglas NL search param (q vs text) matches the DE template.",
+    "Optional: vary the trending-card mood images (for example rotate by index) so they don't repeat."
+  ],
+  "critical_code_review_comments": [
+    "Frontend region-store.ts has a hard-coded FX map and a duplicate country map. It works for EUR, but it repeats backend data (DRY)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter13_regions_nl_fr_boots.py (new)"],
+  "success_rate": {"backend": "100% (63/63)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "The UI quiz created device TEST_iter13_quiz, which was deleted afterwards by device_id (profiles 1, coach_usage 1). 1 coach LLM call was made.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The env key is EXPO_PUBLIC_BACKEND_URL. Region localStorage keys are aura_region_v1 and aura_region_auto_v1=1. On web, Linking.openURL calls window.open, so stub it with add_init_script to capture retailer URLs. Retailer testIDs are retailer-<lowercase name>. Tab screens stay mounted, so filter body innerText by visibility. Run tests/test_iter13_regions_nl_fr_boots.py, test_iter12_beauty_mood_routine.py and test_live_catalog_phase.py."
+}

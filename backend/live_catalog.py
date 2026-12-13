@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import unicodedata
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 
@@ -30,12 +31,16 @@ _LIVE: dict[str, dict] = {}  # product_id -> live record
 _STOP = {"the", "and", "for", "with", "spf", "face", "facial", "de", "la", "le", "skin"}
 
 
+def _fold(s: str) -> str:
+    return unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+
+
 def _norm(s: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+    return re.sub(r"[^a-z0-9]", "", _fold(s))
 
 
 def _tokens(s: str) -> set[str]:
-    return {t for t in re.findall(r"[a-z0-9]+", (s or "").lower()) if len(t) > 2 and t not in _STOP}
+    return {t for t in re.findall(r"[a-z0-9]+", _fold(s)) if len(t) > 2 and t not in _STOP}
 
 
 def _split_ingredients(text: str) -> list[str]:
@@ -78,8 +83,8 @@ def _record(row: dict) -> dict:
     }
 
 
-async def _query(client: httpx.AsyncClient, terms: str) -> Optional[list]:
-    params = {"search_terms": terms, "search_simple": 1, "json": 1, "page_size": 20, "fields": FIELDS}
+async def _query(client: httpx.AsyncClient, terms: str, size: int = 20) -> Optional[list]:
+    params = {"search_terms": terms, "search_simple": 1, "json": 1, "page_size": size, "fields": FIELDS}
     try:
         r = await client.get(OBF_SEARCH, params=params)
         if r.status_code != 200:
@@ -94,8 +99,8 @@ async def _search(client: httpx.AsyncClient, brand: str, name: str) -> Optional[
     short = " ".join(sorted(_tokens(name), key=len, reverse=True)[:2])
     rows: list = []
     failed = True
-    for terms in (f"{brand} {name}", f"{brand} {short}"):
-        got = await _query(client, terms)
+    for terms, size in ((f"{brand} {name}", 20), (f"{brand} {short}", 20), (brand, 100)):
+        got = await _query(client, terms, size)
         if got is None:
             continue
         failed = False
