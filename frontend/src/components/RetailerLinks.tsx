@@ -1,5 +1,5 @@
 import { View, Text, StyleSheet, Pressable, Linking } from "react-native";
-import { Feather } from "@expo/vector-icons";
+import Feather from "@react-native-vector-icons/feather";
 
 import { theme } from "@/src/theme";
 import type { Retailer } from "@/src/types";

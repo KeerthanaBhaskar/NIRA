@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { View, Text, StyleSheet, Modal, ScrollView, Pressable, ActivityIndicator } from "react-native";
-import { Feather } from "@expo/vector-icons";
+import Feather from "@react-native-vector-icons/feather";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { theme, typography } from "@/src/theme";

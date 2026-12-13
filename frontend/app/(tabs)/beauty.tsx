@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ScrollView, Pressable, FlatList, Switch } from 
 import { Image } from "expo-image";
 import { useRouter, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Feather } from "@expo/vector-icons";
+import Feather from "@react-native-vector-icons/feather";
 
 import { theme, typography } from "@/src/theme";
 import { api, getDeviceId } from "@/src/api";

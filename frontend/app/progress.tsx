@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Feather } from "@expo/vector-icons";
+import Feather from "@react-native-vector-icons/feather";
 
 import { theme, typography } from "@/src/theme";
 import { storage } from "@/src/storage";
