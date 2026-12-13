@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl, Modal, FlatList } from "react-native";
-import { Image } from "expo-image";
 import Slider from "@react-native-community/slider";
 import { useRouter, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -11,6 +10,7 @@ import { api, getDeviceId } from "@/src/api";
 import type { Product, RoutineResponse, RoutineOverrides } from "@/src/types";
 import { STEP_LABELS } from "@/src/types";
 import SafetyBadges from "@/src/components/SafetyBadges";
+import MoodImage from "@/src/components/MoodImage";
 import {
   loadBudget, saveBudget, loadOverrides, setOverride, clearOverride, applyOverrides,
 } from "@/src/routine-store";
@@ -78,7 +78,9 @@ export default function RoutineScreen() {
         setMaxBudget(bud);
         load(bud, ov, reg);
       })();
-    }, [load])
+      // Run on focus only: depending on `load` (which changes with overrides) caused an infinite fetch loop.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
   );
 
   const onSlideEnd = async (localValue: number) => {
@@ -280,7 +282,7 @@ export default function RoutineScreen() {
                     onPress={() => chooseSwap(item)}
                     style={styles.swapRow}
                   >
-                    <Image source={item.image} style={styles.swapImg} contentFit="cover" />
+                    <MoodImage step={item.step} style={styles.swapImg} />
                     <View style={{ flex: 1 }}>
                       <View style={styles.swapMeta}>
                         <Text style={styles.swapTier}>{item.tier.toUpperCase()}</Text>
@@ -338,7 +340,7 @@ function RoutineCard({
         )}
       </View>
       <View style={styles.cardBody}>
-        <Image source={product.image} style={styles.cardImg} contentFit="cover" />
+        <MoodImage step={product.step} style={styles.cardImg} />
         <View style={{ flex: 1 }}>
           <Text style={styles.cardName}>{product.name}</Text>
           <Text style={styles.cardBrand}>{product.brand} · {formatPrice(product)}</Text>

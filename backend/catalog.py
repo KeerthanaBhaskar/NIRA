@@ -5,7 +5,8 @@ also carries retailer_links for affiliate revenue."""
 import os
 import re
 
-from regions import retailers_for, normalize_region, convert_price, region_meta
+from regions import stockists_for, review_sources_for, normalize_region, convert_price, region_meta
+from live_catalog import apply_live
 
 # --- Ingredient safety helpers ---
 PREGNANCY_UNSAFE = {
@@ -36,11 +37,6 @@ def _safety_flags(ings: list[str]) -> dict:
     }
 
 
-def _retailers(sku: str, region: str = "US") -> list[dict]:
-    """Region-aware retailer links. See regions.py."""
-    return retailers_for(sku, region)
-
-
 _RAW_PRODUCTS = [
     # ============= CLEANSERS =============
     {
@@ -53,7 +49,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["dry", "normal", "sensitive"],
         "targets": ["dryness", "sensitivity"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "A non-foaming, fragrance-free cleanser that respects the skin barrier while gently removing impurities.",
         "key_ingredients": ["Ceramides", "Hyaluronic Acid", "Glycerin"],
         "ingredients": [
@@ -72,7 +67,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["sensitive", "dry", "normal"],
         "targets": ["sensitivity", "redness"],
-        "image": "https://images.unsplash.com/photo-1748543668676-ea8241cb3886?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "A soap-free formula that cleanses without stripping the skin — ideal for reactive complexions.",
         "key_ingredients": ["Niacinamide", "Panthenol", "Glycerin"],
         "ingredients": [
@@ -90,7 +84,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["normal", "combination", "dry"],
         "targets": ["dullness", "dryness"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "A cult-favorite pH-balanced gel that removes makeup and impurities without over-drying.",
         "key_ingredients": ["Soy Amino Acids", "Cucumber Extract", "Rosewater"],
         "ingredients": [
@@ -108,7 +101,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["dry", "normal", "sensitive"],
         "targets": ["dullness", "dryness"],
-        "image": "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "A creamy rice-based cleanser that softens skin while it cleanses — inspired by Japanese ritual.",
         "key_ingredients": ["Japanese Rice", "Hyaluronic Acid", "Algae"],
         "ingredients": [
@@ -128,7 +120,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["oily", "combination", "normal"],
         "targets": ["oiliness", "large_pores"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "Alcohol-free astringent that balances oil while soothing with rose water.",
         "key_ingredients": ["Witch Hazel", "Rose Water", "Aloe Vera"],
         "ingredients": [
@@ -146,7 +137,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["pm"],
         "suits": ["oily", "combination", "acne_prone"],
         "targets": ["acne", "blackheads", "large_pores"],
-        "image": "https://images.unsplash.com/photo-1748543668676-ea8241cb3886?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "Cult 2% salicylic acid exfoliant that unclogs pores and smooths texture — the gold standard.",
         "key_ingredients": ["Salicylic Acid 2%", "Green Tea Extract"],
         "ingredients": [
@@ -164,7 +154,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["normal", "combination"],
         "targets": ["dullness", "texture"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "A luxurious toner that resurfaces skin gently with fruit acids for radiant results.",
         "key_ingredients": ["Lactic Acid", "Licorice Extract", "White Tea"],
         "ingredients": [
@@ -184,7 +173,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["oily", "combination", "acne_prone"],
         "targets": ["oiliness", "acne", "large_pores", "hyperpigmentation"],
-        "image": "https://images.unsplash.com/photo-1748543668676-ea8241cb3886?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "High-strength niacinamide + zinc — reduces sebum, evens tone, and refines pores.",
         "key_ingredients": ["Niacinamide 10%", "Zinc PCA 1%"],
         "ingredients": [
@@ -203,7 +191,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am"],
         "suits": ["normal", "combination", "dry"],
         "targets": ["hyperpigmentation", "dullness", "dark_spots"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "Tranexamic + niacinamide combo that fades stubborn dark spots at an entry price.",
         "key_ingredients": ["Tranexamic Acid", "Niacinamide"],
         "ingredients": [
@@ -221,7 +208,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am"],
         "suits": ["normal", "dry", "combination", "mature"],
         "targets": ["dullness", "wrinkles", "hyperpigmentation", "sun_damage"],
-        "image": "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "The gold-standard antioxidant serum — neutralizes free radicals and brightens.",
         "key_ingredients": ["L-Ascorbic Acid 15%", "Vitamin E", "Ferulic Acid"],
         "ingredients": [
@@ -240,7 +226,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["pm"],
         "suits": ["normal", "combination", "oily"],
         "targets": ["texture", "large_pores", "dullness"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "A punchy AHA/BHA night serum that resurfaces and refines while you sleep.",
         "key_ingredients": ["Glycolic Acid", "Salicylic Acid", "Raspberry Extract"],
         "ingredients": [
@@ -261,7 +246,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["pm"],
         "suits": ["dry", "normal", "sensitive", "combination"],
         "targets": ["dryness", "sensitivity"],
-        "image": "https://images.unsplash.com/photo-1748543668676-ea8241cb3886?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "Lightweight barrier-repairing lotion with niacinamide — a pharmacist favorite.",
         "key_ingredients": ["Ceramides", "Niacinamide", "Hyaluronic Acid"],
         "ingredients": [
@@ -280,7 +264,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["oily", "combination", "normal"],
         "targets": ["dehydration", "oiliness"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "A weightless gel-cream that quenches skin without any greasy residue.",
         "key_ingredients": ["Hyaluronic Acid", "Glycerin", "Trehalose"],
         "ingredients": [
@@ -298,7 +281,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["dry", "normal", "combination"],
         "targets": ["dryness", "dehydration"],
-        "image": "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "A 24-hour hydrator that keeps skin soft and comfortable in any climate.",
         "key_ingredients": ["Squalane", "Glacial Glycoprotein"],
         "ingredients": [
@@ -316,7 +298,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["dry", "mature", "normal"],
         "targets": ["dryness", "wrinkles", "dullness"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "The legendary Miracle Broth cream that soothes, softens and restores radiance.",
         "key_ingredients": ["Miracle Broth", "Sea Kelp", "Vitamin E"],
         "ingredients": [
@@ -337,7 +318,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am"],
         "suits": ["oily", "combination", "acne_prone", "sensitive"],
         "targets": ["sun_protection", "acne", "redness"],
-        "image": "https://images.unsplash.com/photo-1748543668676-ea8241cb3886?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "A dermatologist-loved SPF that includes niacinamide for calm, blemish-prone skin.",
         "key_ingredients": ["Zinc Oxide", "Niacinamide", "Octinoxate"],
         "ingredients": [
@@ -355,7 +335,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am"],
         "suits": ["sensitive", "dry", "normal"],
         "targets": ["sun_protection", "sensitivity"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "100% mineral SPF that's gentle on reactive skin and layers cleanly under makeup.",
         "key_ingredients": ["Titanium Dioxide", "Zinc Oxide", "Antioxidants"],
         "ingredients": [
@@ -373,7 +352,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am"],
         "suits": ["oily", "combination", "normal"],
         "targets": ["sun_protection", "oiliness"],
-        "image": "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "An invisible, weightless SPF that doubles as a silky makeup primer.",
         "key_ingredients": ["Avobenzone", "Frankincense", "Meadowfoam Seed Oil"],
         "ingredients": [
@@ -393,7 +371,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["oily", "combination", "acne_prone"],
         "targets": ["acne", "oiliness", "blackheads"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "Indian ingredient-first brand — 2% salicylic wash for oily, acne-prone skin.",
         "key_ingredients": ["Salicylic Acid 2%", "Zinc PCA", "Niacinamide"],
         "ingredients": ["Water", "Salicylic Acid", "Cocamidopropyl Betaine", "Zinc PCA", "Niacinamide", "Panthenol", "Allantoin", "Sodium Hydroxide"],
@@ -409,7 +386,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am"],
         "suits": ["normal", "combination", "dry"],
         "targets": ["dullness", "hyperpigmentation", "dark_spots"],
-        "image": "https://images.unsplash.com/photo-1748543668676-ea8241cb3886?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "Stable ethyl-ascorbic acid vitamin C at an entry price — great for Indian humidity.",
         "key_ingredients": ["Ethyl Ascorbic Acid 10%", "Ferulic Acid", "Acetyl Glucosamine"],
         "ingredients": ["Water", "Propanediol", "3-O-Ethyl Ascorbic Acid", "Acetyl Glucosamine", "Ferulic Acid", "Sodium Hyaluronate", "Panthenol", "Phenoxyethanol"],
@@ -425,7 +401,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["oily", "combination", "acne_prone"],
         "targets": ["oiliness", "acne", "large_pores"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "Lightweight matte-finish gel — the go-to for oily Indian summers.",
         "key_ingredients": ["Green Tea", "Glycolic Acid", "Niacinamide"],
         "ingredients": ["Water", "Camellia Sinensis (Green Tea) Extract", "Glycerin", "Glycolic Acid", "Niacinamide", "Panthenol"],
@@ -441,7 +416,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am"],
         "suits": ["dry", "normal", "combination"],
         "targets": ["sun_protection", "dehydration"],
-        "image": "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "Hydrating chemical SPF popular on Nykaa — no white cast on Indian skin tones.",
         "key_ingredients": ["Uvinul A Plus", "Hyaluronic Acid", "Vitamin E"],
         "ingredients": ["Water", "Ethylhexyl Methoxycinnamate", "Uvinul A Plus", "Sodium Hyaluronate", "Tocopheryl Acetate", "Panthenol"],
@@ -459,7 +433,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["dry", "normal", "sensitive", "combination"],
         "targets": ["dehydration", "dryness"],
-        "image": "https://images.unsplash.com/photo-1748543668676-ea8241cb3886?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "Cult Beauty bestseller — layered hyaluronic weights for all-day plumping.",
         "key_ingredients": ["Hyaluronic Acid", "Matrixyl 3000"],
         "ingredients": ["Water", "Sodium Hyaluronate", "Hyaluronic Acid", "Palmitoyl Tripeptide-1", "Phenoxyethanol", "Sodium Benzoate"],
@@ -475,7 +448,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["normal", "dry", "combination"],
         "targets": ["dullness", "texture"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "Members-only cult UK brand — an oil-to-milk cleanser inspired by Kyoto rituals.",
         "key_ingredients": ["Camellia Oil", "Rice Bran", "Squalane"],
         "ingredients": ["Camellia Oleifera Seed Oil", "Ethylhexyl Palmitate", "Oryza Sativa (Rice) Bran Oil", "Squalane", "Tocopherol"],
@@ -491,7 +463,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["normal", "combination", "mature"],
         "targets": ["wrinkles", "dryness", "dullness"],
-        "image": "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "Barrier-repair moisturizer with peptides — big in UK derm circles.",
         "key_ingredients": ["Matrixyl 3000", "Squalane", "Sodium Hyaluronate"],
         "ingredients": ["Water", "Glycerin", "Squalane", "Palmitoyl Tripeptide-1", "Palmitoyl Tetrapeptide-7", "Sodium Hyaluronate", "Ceramide NP"],
@@ -509,7 +480,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am"],
         "suits": ["dry", "normal", "combination"],
         "targets": ["sun_protection", "dullness"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "Aussie cult SPF-serum — luminous finish, TGA-approved SPF 50+.",
         "key_ingredients": ["Kakadu Plum", "Vitamin E", "Hyaluronic Acid"],
         "ingredients": ["Water", "Homosalate", "Octisalate", "Terminalia Ferdinandiana (Kakadu Plum) Extract", "Sodium Hyaluronate", "Tocopherol"],
@@ -525,7 +495,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["normal", "combination", "sensitive"],
         "targets": ["dullness"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "Zoë Foster Blake's Aussie brand — a plant-oil rich cleanser adored on Adore Beauty.",
         "key_ingredients": ["Ginseng Root", "Rosemary Leaf", "Lavender"],
         "ingredients": ["Water", "Coco-Glucoside", "Panax Ginseng Root Extract", "Rosmarinus Officinalis Leaf Extract", "Lavandula Angustifolia Oil"],
@@ -541,7 +510,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["pm"],
         "suits": ["normal", "combination", "mature"],
         "targets": ["dullness", "texture", "wrinkles", "hyperpigmentation"],
-        "image": "https://images.unsplash.com/photo-1748543668676-ea8241cb3886?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "Australia's original 5% glycolic overnight treatment — resurfaces + brightens.",
         "key_ingredients": ["Glycolic Acid 5%", "Silk Amino Acids", "Licorice"],
         "ingredients": ["Water", "Glycolic Acid", "Ammonium Glycolate", "Silk Amino Acids", "Glycyrrhiza Glabra Root Extract", "Panthenol"],
@@ -559,7 +527,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["normal", "combination", "sensitive"],
         "targets": ["sensitivity"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "German pharmacy staple — a mild pH-balanced gel for reactive skin.",
         "key_ingredients": ["Provitamin B5", "Glycerin"],
         "ingredients": ["Water", "Coco-Glucoside", "Glycerin", "Panthenol", "Citric Acid", "Sodium Citrate"],
@@ -575,7 +542,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["normal", "combination", "dry"],
         "targets": ["dehydration"],
-        "image": "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "Germany's beloved Nivea — a hydrating gel-cream in every Douglas store.",
         "key_ingredients": ["Hyaluronic Acid", "Vitamin E", "Glycerin"],
         "ingredients": ["Water", "Glycerin", "Cyclopentasiloxane", "Sodium Hyaluronate", "Tocopheryl Acetate", "Phenoxyethanol"],
@@ -591,7 +557,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["pm"],
         "suits": ["mature", "normal", "combination"],
         "targets": ["wrinkles", "texture", "dullness"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "German spa-favorite retinol booster — potent PM smoothing.",
         "key_ingredients": ["Retinol", "Squalane", "Bakuchiol"],
         "ingredients": ["Aqua", "Squalane", "Retinol", "Bakuchiol", "Tocopheryl Acetate", "Phenoxyethanol"],
@@ -609,7 +574,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am", "pm"],
         "suits": ["normal", "combination", "dry", "sensitive"],
         "targets": ["dehydration", "sensitivity"],
-        "image": "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85",
         "why_it_fits": "Canadian pharmacy favorite — volcanic mineralizing water + HA.",
         "key_ingredients": ["Mineralizing Water", "Hyaluronic Acid"],
         "ingredients": ["Vichy Mineralizing Water", "Sodium Hyaluronate", "Glycerin", "Panthenol", "Tocopherol"],
@@ -625,7 +589,6 @@ _RAW_PRODUCTS = [
         "time_of_day": ["am"],
         "suits": ["normal", "combination", "dry"],
         "targets": ["dullness", "hyperpigmentation", "sun_damage"],
-        "image": "https://images.pexels.com/photos/16378451/pexels-photo-16378451.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         "why_it_fits": "Fresh-mix vitamin C serum for radiance — huge at Sephora Canada.",
         "key_ingredients": ["L-Ascorbic Acid", "Ferulic Acid", "Vitamin E"],
         "ingredients": ["Water", "L-Ascorbic Acid", "Ethoxydiglycol", "Ferulic Acid", "Tocopherol", "Sodium Hyaluronate"],
@@ -655,12 +618,16 @@ def _available(p, region):
 
 def _with_retailers(p, region):
     meta = region_meta(region)
+    live = apply_live(p)
+    stockists = stockists_for(p["brand"], p["name"], region)
     return {
-        **p,
+        **live,
+        "safety_flags": _safety_flags(live["ingredients"]),
         "price_local": convert_price(p["price"], region),
         "currency": meta["currency"],
         "currency_symbol": meta["currency_symbol"],
-        "retailers": _retailers(f"{p['brand']} {p['name']}", region),
+        "retailers": stockists,
+        "review_sources": review_sources_for(p["brand"], p["name"], region, stockists),
     }
 
 

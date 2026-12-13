@@ -101,3 +101,7 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+## Iteration: Live Catalog / Face Map / 8-Q Quiz / 4 tabs (Dec 2026)
+- backend: live_catalog.py (OBF match per product, real packshots or null), stockists_for (brand-verified retailers), review_sources, /products/{id} supports catalog, beauty (bt-*) and obf-* ids, quiz new fields, PATCH /profile/{id}/tone, coach rate limit 20/hr, httpx async in weather/trending
+- frontend: tabs Home/Routine/Beauty/Ask NIRA; /profile from Home top-right; FaceMap; quiz 8 questions; Beauty new categories -> product detail; ProductImage brand tile fallback; new generated hero images
+- bug to verify: trending card image (e.g. Bioderma wipes) must open a product page/retail links for that exact product

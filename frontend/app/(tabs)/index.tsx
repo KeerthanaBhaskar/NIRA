@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl, Linking } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useFocusEffect } from "expo-router";
@@ -15,9 +15,10 @@ import { STEP_LABELS, CONCERN_LABELS } from "@/src/types";
 import { loadBudget, loadOverrides, applyOverrides } from "@/src/routine-store";
 import { loadRegion, formatPrice } from "@/src/region-store";
 import AskNira from "@/src/components/AskNira";
+import MoodImage from "@/src/components/MoodImage";
 
 const HERO =
-  "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85";
+  require("../../assets/images/hero-home.jpg");
 
 const COMPLETED_KEY = "aura_completed_today";
 
@@ -133,7 +134,12 @@ export default function Home() {
         contentContainerStyle={styles.scroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
       >
-        <Text style={styles.caption} testID="home-caption">GOOD {new Date().getHours() < 12 ? "MORNING" : new Date().getHours() < 17 ? "AFTERNOON" : "EVENING"}</Text>
+        <View style={styles.topRow}>
+          <Text style={styles.caption} testID="home-caption">GOOD {new Date().getHours() < 12 ? "MORNING" : new Date().getHours() < 17 ? "AFTERNOON" : "EVENING"}</Text>
+          <Pressable testID="home-profile-btn" accessibilityLabel="Open profile" onPress={() => router.push("/profile")} style={styles.profileBtn}>
+            <Feather name="user" size={18} color={theme.color.onSurface} />
+          </Pressable>
+        </View>
         <Text style={styles.greeting}>Your ritual, refined.</Text>
 
         {profile && (
@@ -226,7 +232,9 @@ export default function Home() {
                 <View style={styles.stepIdx}>
                   <Text style={styles.stepIdxTxt}>{String(idx + 1).padStart(2, "0")}</Text>
                 </View>
-                <Image source={p.image} style={styles.stepImg} contentFit="cover" />
+                <Pressable testID={`home-step-open-${idx}`} onPress={() => router.push(`/product/${p.id}`)}>
+                  <MoodImage step={p.step} style={styles.stepImg} />
+                </Pressable>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.stepStep}>{STEP_LABELS[p.step] || p.step}</Text>
                   <Text style={styles.stepName} numberOfLines={1}>{p.name}</Text>
@@ -253,20 +261,16 @@ export default function Home() {
                   key={tp.id}
                   testID={`home-trending-${idx}`}
                   style={styles.trendingCard}
-                  onPress={() => {
-                    const amazon = tp.retailers?.find((r) => r.name === "Amazon");
-                    if (amazon) Linking.openURL(amazon.url);
-                    else if (tp.retailers?.[0]) Linking.openURL(tp.retailers[0].url);
-                  }}
+                  onPress={() => router.push(`/product/${tp.id}?step=${tp.step}`)}
                 >
-                  <Image source={tp.image} style={styles.trendingImg} contentFit="cover" />
+                  <MoodImage step={tp.step} style={styles.trendingImg} />
                   <View style={styles.trendingBody}>
                     <Text style={styles.trendingStep}>{STEP_LABELS[tp.step] || tp.step}</Text>
                     <Text style={styles.trendingName} numberOfLines={2}>{tp.name}</Text>
                     <Text style={styles.trendingBrand} numberOfLines={1}>{tp.brand}</Text>
                     <View style={styles.trendingFooter}>
                       <Text style={styles.trendingPrice}>~{tp.currency_symbol}{tp.price_local?.toLocaleString?.() ?? tp.price_local}</Text>
-                      <Feather name="external-link" size={11} color={theme.color.muted} />
+                      <Feather name="chevron-right" size={12} color={theme.color.muted} />
                     </View>
                   </View>
                 </Pressable>
@@ -296,7 +300,9 @@ export default function Home() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.surface },
   loader: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: theme.color.surface },
-  scroll: { paddingHorizontal: theme.space.lg, paddingTop: theme.space.md, paddingBottom: theme.space.xl },
+  scroll: { paddingHorizontal: theme.space.lg, paddingTop: theme.space.md, paddingBottom: theme.space.xxxl + theme.space.xl, width: "100%", maxWidth: 720, alignSelf: "center" },
+  topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  profileBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: theme.color.borderStrong, alignItems: "center", justifyContent: "center" },
   caption: { ...typography.caption, marginBottom: theme.space.xs },
   greeting: { ...typography.displayL, marginBottom: theme.space.md },
   profileChipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: theme.space.lg },
@@ -390,7 +396,7 @@ const styles = StyleSheet.create({
   trendingImg: { width: "100%", height: 118, backgroundColor: theme.color.surfaceSecondary },
   trendingBody: { padding: theme.space.md, gap: 3 },
   trendingStep: { fontSize: 9, letterSpacing: 1.5, color: theme.color.muted, textTransform: "uppercase", fontWeight: "700" },
-  trendingName: { fontSize: 13, fontWeight: "500", color: theme.color.onSurface, marginTop: 4, minHeight: 34 },
+  trendingName: { fontSize: 13, lineHeight: 17, fontWeight: "500", color: theme.color.onSurface, marginTop: 4, height: 34, overflow: "hidden" },
   trendingBrand: { fontSize: 11, color: theme.color.muted },
   trendingFooter: {
     flexDirection: "row",

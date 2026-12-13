@@ -8,14 +8,15 @@ your region" rail. Results are cached in MongoDB for 7 days per
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import urllib.parse
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 
-import requests
+import httpx
 
-from regions import REGIONS, normalize_region, convert_price, region_meta, retailers_for
+from regions import normalize_region, convert_price, region_meta, stockists_for
 
 
 logger = logging.getLogger(__name__)
@@ -53,7 +54,7 @@ _HEADERS = {
 }
 
 
-def _fetch(region: str, step: str, page_size: int = 12) -> list[dict]:
+async def _fetch(client: httpx.AsyncClient, region: str, step: str, page_size: int = 12) -> list[dict]:
     """Fetch products from OBF for a region + step. Returns raw OBF rows,
     merged across every category slug we know about for that step."""
     seen: dict[str, dict] = {}
@@ -67,7 +68,7 @@ def _fetch(region: str, step: str, page_size: int = 12) -> list[dict]:
         }
         url = f"{OBF_BASE}?{urllib.parse.urlencode(params)}"
         try:
-            r = requests.get(url, headers=_HEADERS, timeout=8)
+            r = await client.get(url)
             if r.status_code != 200:
                 logger.warning("OBF returned %s for %s", r.status_code, url)
                 continue
@@ -101,7 +102,6 @@ def _transform(row: dict, step: str, region: str) -> Optional[dict]:
     ingredients = [i.strip() for i in ingredients_text.split(",") if i.strip()] if ingredients_text else []
     usd_price = _DEFAULT_STEP_PRICE.get(step, 18)
     meta = region_meta(region)
-    sku = f"{brand} {name}"
     return {
         "id": f"obf-{row.get('code')}",
         "source": "open_beauty_facts",
@@ -114,7 +114,7 @@ def _transform(row: dict, step: str, region: str) -> Optional[dict]:
         "price_local": convert_price(usd_price, region),
         "currency": meta["currency"],
         "currency_symbol": meta["currency_symbol"],
-        "retailers": retailers_for(sku, region),
+        "retailers": stockists_for(brand, name, region),
         "popularity": row.get("popularity_key") or row.get("unique_scans_n") or 0,
     }
 
@@ -137,21 +137,20 @@ async def get_trending(db, region: str) -> dict:
         return cached
 
     grouped: dict[str, list[dict]] = {}
-    for step in _STEP_ORDER:
-        raw = _fetch(region, step, page_size=6)
-        picks = []
-        for r in raw:
-            t = _transform(r, step, region)
-            if t:
-                picks.append(t)
+    async with httpx.AsyncClient(headers=_HEADERS, timeout=8) as client:
+        raws = await asyncio.gather(*(_fetch(client, region, s, page_size=6) for s in _STEP_ORDER))
+    for step, raw in zip(_STEP_ORDER, raws):
+        picks = [t for t in (_transform(r, step, region) for r in raw) if t]
         grouped[step] = picks[:5]
 
     flat: list[dict] = []
+    seen_ids: set[str] = set()
     # interleave one per step so the rail feels varied
     max_rows = max((len(v) for v in grouped.values()), default=0)
     for i in range(max_rows):
         for step in _STEP_ORDER:
-            if i < len(grouped[step]):
+            if i < len(grouped[step]) and grouped[step][i]["id"] not in seen_ids:
+                seen_ids.add(grouped[step][i]["id"])
                 flat.append(grouped[step][i])
 
     payload = {

@@ -36,3 +36,15 @@ Editorial LIGHT — warm clay neutrals (`#FAF9F5` surface, `#C58C73` brand), ser
 1. **Amazon Associates** — `keerthanabhas-20` across 6 regional marketplaces (US live; IN/UK/AU/DE/CA slots ready for country-specific tags in `AMAZON_TAG_*` env vars).
 2. **Live trending rail** — deep-links to Amazon so even browse-only users produce affiliate revenue.
 3. Future — subscription tier ("NIRA Plus") for unlimited AI scans, seasonal routine refreshes, ingredient recall alerts.
+
+## Phase: Live Catalog, Visual Skin Map, Smarter Quiz (Dec 2026) — DONE
+- Live catalog: curated products matched to Open Beauty Facts (backend/live_catalog.py, Mongo `catalog_live`, warmed on startup); real packaging shown only as small "Actual packaging" thumb on product page.
+- List/hero visuals: label-free generated glazed-skin mood images per step/category (frontend/assets/images/cat-*.jpg, src/components/MoodImage.tsx). Welcome hero = diverse group of women (hero-welcome.jpg); Home hero = serum/balm still-life.
+- Stockists: regions.py BRAND_STOCKISTS / NO_AMAZON / OFFICIAL_SITES; review_sources links (stockists + Reddit). Amazon affiliate tag preserved.
+- Beauty: only sheer skincare-first tints — skin_tint, tinted_spf, cheek (skincare blush), powder (skin/SPF powder), lip_treatment. No mascara/brow/concealer.
+- Tabs: Home, Routine, Beauty, Ask NIRA (full-screen coach). Profile at /profile from Home top-right; FaceMap SVG + tone swatches (PATCH /api/profile/{id}/tone).
+- Quiz: 8 questions (skin type, concerns, zones, avoid list, climate, routine depth, age, avatar tone); routine honors depth/avoid/climate.
+- Coach: 20 asks/hour/device (failed calls refunded). Weather/trending use async httpx.
+- Safety badges show "unknown" when ingredient data is missing.
+## Backlog
+- Licensed review feed for verbatim quotes; more OBF matches; image regeneration script at /app/scripts/gen_hero.py

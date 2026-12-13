@@ -1,3 +1,5 @@
+import asyncio
+from datetime import timedelta
 from fastapi import FastAPI, APIRouter, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -13,10 +15,12 @@ from datetime import datetime, timezone
 
 from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 
-from catalog import get_all_products, find_by_id, filter_products
+from catalog import find_by_id, filter_products, _BASE_PRODUCTS
 from regions import list_regions, normalize_region
-from live_products import get_trending
-from beauty import filter_beauty, find_beauty_by_id, CATEGORIES as BEAUTY_CATS
+from live_products import get_trending, _DEFAULT_STEP_PRICE as STEP_PRICE_USD
+from beauty import filter_beauty, find_beauty_by_id, all_seed, categories_in
+from live_catalog import warm as warm_live_catalog, fetch_obf_product
+from regions import stockists_for, review_sources_for, convert_price, region_meta
 from weather import fetch_weather, build_tip
 
 ROOT_DIR = Path(__file__).parent
@@ -44,6 +48,11 @@ class SkinProfile(BaseModel):
     age_range: Optional[str] = None
     source: str = "quiz"  # scan or quiz
     notes: Optional[str] = None
+    concern_zones: List[str] = []  # forehead, t_zone, cheeks, chin, under_eyes, around_mouth
+    avoid: List[str] = []  # fragrance, essential_oils, alcohol, strong_actives
+    climate: Optional[str] = None  # humid, dry, temperate, cold, varies
+    routine_depth: str = "full"  # minimal, balanced, full
+    avatar_tone: Optional[str] = None  # tone_1..tone_6
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -58,6 +67,15 @@ class QuizAnswers(BaseModel):
     concerns: List[str] = []
     sensitivity: str = "low"
     age_range: Optional[str] = None
+    concern_zones: List[str] = []
+    avoid: List[str] = []
+    climate: Optional[str] = None
+    routine_depth: str = "full"
+    avatar_tone: Optional[str] = None
+
+
+class ToneUpdate(BaseModel):
+    avatar_tone: str
 
 
 class RoutineRequest(BaseModel):
@@ -102,30 +120,61 @@ def _serialize(doc: dict) -> dict:
     return doc
 
 
-ROUTINE_STEPS_AM = ["cleanser", "toner", "serum", "moisturizer", "sunscreen"]
-ROUTINE_STEPS_PM = ["cleanser", "toner", "serum", "moisturizer"]
+ROUTINE_STEPS = {
+    "minimal": (["cleanser", "moisturizer", "sunscreen"], ["cleanser", "moisturizer"]),
+    "balanced": (["cleanser", "serum", "moisturizer", "sunscreen"], ["cleanser", "serum", "moisturizer"]),
+    "full": (["cleanser", "toner", "serum", "moisturizer", "sunscreen"], ["cleanser", "toner", "serum", "moisturizer"]),
+}
+ESSENTIAL_OIL_TERMS = ("essential oil", "lavender", "limonene", "linalool", "citrus", "peppermint", "eucalyptus")
+STRONG_ACTIVE_TERMS = ("retinol", "retinal", "tretinoin", "glycolic", "salicylic", "lactic", "mandelic")
+COACH_LIMIT_PER_HOUR = 20
 
 
-def build_routine(skin_type: str, concerns: List[str], tier: str, region: str = "US") -> Dict[str, List[dict]]:
-    suits_keywords = [skin_type] + concerns
-    am, pm = [], []
-    for step in ROUTINE_STEPS_AM:
-        picks = filter_products(step=step, tier=tier, time_of_day="am", region=region)
-        picks.sort(
-            key=lambda p: sum(1 for k in suits_keywords if k in p["suits"] or k in p["targets"]),
-            reverse=True,
-        )
-        if picks:
-            am.append(picks[0])
-    for step in ROUTINE_STEPS_PM:
-        picks = filter_products(step=step, tier=tier, time_of_day="pm", region=region)
-        picks.sort(
-            key=lambda p: sum(1 for k in suits_keywords if k in p["suits"] or k in p["targets"]),
-            reverse=True,
-        )
-        if picks:
-            pm.append(picks[0])
-    return {"am": am, "pm": pm}
+def _steps_for(profile: dict):
+    return ROUTINE_STEPS.get(profile.get("routine_depth") or "full", ROUTINE_STEPS["full"])
+
+
+def _avoid_ok(p: dict, avoid: List[str]) -> bool:
+    ings = " ".join(p.get("ingredients", [])).lower()
+    flags = p.get("safety_flags", {})
+    if "fragrance" in avoid and not flags.get("fragrance_free", True):
+        return False
+    if "alcohol" in avoid and not flags.get("alcohol_free", True):
+        return False
+    if "essential_oils" in avoid and any(t in ings for t in ESSENTIAL_OIL_TERMS):
+        return False
+    if "strong_actives" in avoid and any(t in ings for t in STRONG_ACTIVE_TERMS):
+        return False
+    return True
+
+
+def _fit_score(p: dict, profile: dict) -> int:
+    keys = [profile.get("skin_type", "normal")] + (profile.get("concerns") or [])
+    score = sum(1 for k in keys if k in p["suits"] or k in p["targets"])
+    climate = profile.get("climate")
+    if climate == "humid" and ("oily" in p["suits"] or "combination" in p["suits"]):
+        score += 1
+    if climate in ("dry", "cold") and "dry" in p["suits"]:
+        score += 1
+    return score
+
+
+def _pool(step: str, tod: str, region: str, profile: dict, tier: Optional[str] = None) -> List[dict]:
+    picks = filter_products(step=step, tier=tier, time_of_day=tod, region=region)
+    safe = [p for p in picks if _avoid_ok(p, profile.get("avoid") or [])]
+    return safe or picks
+
+
+def build_routine(profile: dict, tier: str, region: str = "US") -> Dict[str, List[dict]]:
+    am_steps, pm_steps = _steps_for(profile)
+    out = {"am": [], "pm": []}
+    for tod, steps in (("am", am_steps), ("pm", pm_steps)):
+        for step in steps:
+            picks = _pool(step, tod, region, profile, tier=tier) or _pool(step, tod, region, profile)
+            picks.sort(key=lambda p: (-_fit_score(p, profile), not p.get("live")))
+            if picks:
+                out[tod].append(picks[0])
+    return out
 
 
 def _routine_total(am: List[dict], pm: List[dict]) -> int:
@@ -135,27 +184,24 @@ def _routine_total(am: List[dict], pm: List[dict]) -> int:
     return sum(seen.values())
 
 
-def build_routine_by_budget(skin_type: str, concerns: List[str], max_budget: int, region: str = "US") -> Dict[str, List[dict]]:
+def build_routine_by_budget(profile: dict, max_budget: int, region: str = "US") -> Dict[str, List[dict]]:
     """Pick a routine across all tiers that fits max_budget and scales the
     tier of each pick to the budget. We favour concern-match, then prefer
     products priced near max_budget/steps. If still over budget we greedily
     swap the priciest step for a cheaper option."""
-    suits_keywords = [skin_type] + concerns
-    total_steps = len(ROUTINE_STEPS_AM) + len(ROUTINE_STEPS_PM)
+    am_steps, pm_steps = _steps_for(profile)
+    total_steps = len(am_steps) + len(pm_steps)
     target_step_price = max(1, max_budget / total_steps)
 
-    def _score(p: dict) -> int:
-        return sum(1 for k in suits_keywords if k in p["suits"] or k in p["targets"])
-
     def _candidates(step: str, tod: str) -> List[dict]:
-        picks = filter_products(step=step, time_of_day=tod, region=region)
-        # Best concern match first; within same match prefer product priced
-        # closest to the step's fair share of the budget.
-        picks.sort(key=lambda p: (-_score(p), abs(p["price"] - target_step_price)))
+        picks = _pool(step, tod, region, profile)
+        # Best fit first, live-verified next, then closest to the step's
+        # fair share of the budget.
+        picks.sort(key=lambda p: (-_fit_score(p, profile), not p.get("live"), abs(p["price"] - target_step_price)))
         return picks
 
-    am_state = [{"lst": _candidates(s, "am"), "idx": 0, "step": s, "time": "am"} for s in ROUTINE_STEPS_AM]
-    pm_state = [{"lst": _candidates(s, "pm"), "idx": 0, "step": s, "time": "pm"} for s in ROUTINE_STEPS_PM]
+    am_state = [{"lst": _candidates(s, "am"), "idx": 0, "step": s, "time": "am"} for s in am_steps]
+    pm_state = [{"lst": _candidates(s, "pm"), "idx": 0, "step": s, "time": "pm"} for s in pm_steps]
     all_states = am_state + pm_state
 
     def _pick(s):
@@ -218,11 +264,13 @@ async def beauty_list(
     coverage: Optional[str] = None,
     finish: Optional[str] = None,
     skin_type: Optional[str] = None,
+    concerns: Optional[str] = None,
 ):
     return {
         "region": normalize_region(region),
-        "categories": BEAUTY_CATS,
-        "products": filter_beauty(region=region, category=category, coverage=coverage, finish=finish, skin_type=skin_type),
+        "categories": categories_in(region),
+        "products": filter_beauty(region=region, category=category, coverage=coverage, finish=finish,
+                                  skin_type=skin_type, concerns=(concerns or "").split(",") if concerns else None),
     }
 
 
@@ -236,7 +284,7 @@ async def beauty_detail(product_id: str, region: str = "US"):
 
 @api_router.post("/weather/tip")
 async def weather_tip(req: WeatherTipRequest):
-    w = fetch_weather(req.lat, req.lon)
+    w = await fetch_weather(req.lat, req.lon)
     if not w:
         raise HTTPException(502, "Weather service unavailable")
     return build_tip(w)
@@ -246,9 +294,20 @@ async def weather_tip(req: WeatherTipRequest):
 async def coach_ask(req: CoachAskRequest):
     if not EMERGENT_LLM_KEY:
         raise HTTPException(500, "LLM key missing")
+    question = (req.question or "").strip()[:600]
+    if not question:
+        raise HTTPException(400, "Question required")
+    since = datetime.now(timezone.utc) - timedelta(hours=1)
+    used = await db.coach_usage.count_documents({"device_id": req.device_id, "at": {"$gte": since}})
+    if used >= COACH_LIMIT_PER_HOUR:
+        raise HTTPException(429, "You've asked a lot this hour — NIRA needs a short breather. Try again soon.")
+    usage = await db.coach_usage.insert_one({"device_id": req.device_id, "at": datetime.now(timezone.utc)})
     profile = await db.profiles.find_one({"device_id": req.device_id}, {"_id": 0}) or {}
     skin = profile.get("skin_type", "normal")
     concerns = ", ".join(profile.get("concerns", []) or []) or "none"
+    zones = ", ".join(profile.get("concern_zones", []) or []) or "not specified"
+    avoid = ", ".join(profile.get("avoid", []) or []) or "nothing specific"
+    climate = profile.get("climate") or "unknown"
     ctx = req.context or {}
     product_ctx = ""
     if ctx.get("product_name"):
@@ -262,7 +321,8 @@ async def coach_ask(req: CoachAskRequest):
         "Return JSON ONLY: {\"answer\": \"...\", \"follow_ups\": [\"...\", \"...\", \"...\"]}."
     )
     user_text = (
-        f"User skin: {skin}. Concerns: {concerns}.{product_ctx}\n\nQuestion: {req.question.strip()}"
+        f"User skin: {skin}. Concerns: {concerns}. Concern zones: {zones}. Avoids: {avoid}. "
+        f"Climate: {climate}.{product_ctx}\n\nQuestion: {question}"
     )
     chat = LlmChat(
         api_key=EMERGENT_LLM_KEY, session_id=f"coach-{req.device_id}-{uuid.uuid4()}",
@@ -271,6 +331,7 @@ async def coach_ask(req: CoachAskRequest):
     try:
         raw = await chat.send_message(UserMessage(text=user_text))
     except Exception as e:
+        await db.coach_usage.delete_one({"_id": usage.inserted_id})
         raise HTTPException(502, f"Coach unavailable: {e}")
     text = str(raw).strip()
     if text.startswith("```"):
@@ -303,18 +364,54 @@ async def list_products(
 
 
 @api_router.get("/products/{product_id}")
-async def get_product(product_id: str, region: str = "US"):
-    p = find_by_id(product_id, region=region)
-    if not p:
-        raise HTTPException(404, "Product not found")
-    return p
+async def get_product(product_id: str, region: str = "US", step: Optional[str] = None):
+    p = find_by_id(product_id, region=region) or find_beauty_by_id(product_id, region=region)
+    if p:
+        return p
+    if product_id.startswith("obf-"):
+        p = await _obf_detail(product_id[4:], region, step)
+        if p:
+            return p
+    raise HTTPException(404, "Product not found")
+
+
+async def _obf_detail(code: str, region: str, step: Optional[str] = None) -> Optional[dict]:
+    """Detail view for a trending product straight from its live OBF record."""
+    rec = await fetch_obf_product(code)
+    if not rec:
+        return None
+    region = normalize_region(region)
+    meta = region_meta(region)
+    name = rec["obf_name"]
+    stockists = stockists_for(rec["brand"], name, region)
+    usd = STEP_PRICE_USD.get(step or "", 18)
+    joined = " ".join(rec["ingredients"]).lower()
+    known = len(rec["ingredients"]) >= 5
+    return {
+        "id": f"obf-{code}", "name": name, "brand": rec["brand"], "step": step or "trending", "tier": "live",
+        "price": usd, "price_local": convert_price(usd, region), "currency": meta["currency"],
+        "currency_symbol": meta["currency_symbol"], "price_estimated": True,
+        "time_of_day": ["am", "pm"], "suits": [], "targets": [], "image": rec["image"],
+        "image_source": "Open Beauty Facts", "source_url": rec["source_url"], "live": True,
+        "why_it_fits": "Trending with shoppers in your region this week. Check the ingredient list against your sensitivities before buying.",
+        "key_ingredients": rec["ingredients"][:3], "ingredients": rec["ingredients"],
+        "ingredients_source": "Open Beauty Facts" if rec["ingredients"] else None,
+        # Without a usable ingredient list we can't vouch for anything — report unknown.
+        "safety_flags": {
+            "pregnancy_safe": (not any(t in joined for t in ("retinol", "salicylic"))) if known else None,
+            "fragrance_free": (not any(t in joined for t in ("parfum", "fragrance"))) if known else None,
+            "alcohol_free": ("alcohol denat" not in joined) if known else None,
+        },
+        "retailers": stockists,
+        "review_sources": review_sources_for(rec["brand"], name, region, stockists),
+    }
 
 
 @api_router.get("/products/{product_id}/alternatives")
 async def alternatives(product_id: str, tier: Optional[str] = None, region: str = "US"):
     p = find_by_id(product_id, region=region)
     if not p:
-        raise HTTPException(404, "Product not found")
+        return {"alternatives": []}
     alt = filter_products(step=p["step"], tier=tier or p["tier"], time_of_day=p["time_of_day"][0], region=region)
     alt = [x for x in alt if x["id"] != product_id]
     return {"alternatives": alt}
@@ -379,6 +476,9 @@ async def analyze_scan(req: ScanRequest):
         source="scan",
     )
     doc = profile.dict()
+    # Keep quiz-only preferences (zones, avoid list, climate, depth, tone) on re-scan.
+    for k in ("concern_zones", "avoid", "climate", "routine_depth", "avatar_tone"):
+        doc.pop(k, None)
     doc["device_id"] = req.device_id
     await db.profiles.update_one({"device_id": req.device_id}, {"$set": doc}, upsert=True)
     return _serialize(doc)
@@ -391,6 +491,11 @@ async def submit_quiz(q: QuizAnswers):
         concerns=q.concerns,
         sensitivity=q.sensitivity,
         age_range=q.age_range,
+        concern_zones=q.concern_zones,
+        avoid=q.avoid,
+        climate=q.climate,
+        routine_depth=q.routine_depth if q.routine_depth in ROUTINE_STEPS else "full",
+        avatar_tone=q.avatar_tone,
         source="quiz",
     )
     doc = profile.dict()
@@ -407,6 +512,14 @@ async def get_profile(device_id: str):
     return _serialize(doc)
 
 
+@api_router.patch("/profile/{device_id}/tone")
+async def update_tone(device_id: str, body: ToneUpdate):
+    res = await db.profiles.update_one({"device_id": device_id}, {"$set": {"avatar_tone": body.avatar_tone}})
+    if res.matched_count == 0:
+        raise HTTPException(404, "No profile yet")
+    return {"ok": True, "avatar_tone": body.avatar_tone}
+
+
 @api_router.post("/routine")
 async def get_routine(req: RoutineRequest):
     profile = await db.profiles.find_one({"device_id": req.device_id}, {"_id": 0})
@@ -414,8 +527,7 @@ async def get_routine(req: RoutineRequest):
         profile = {"skin_type": "normal", "concerns": []}
     if req.max_budget and req.max_budget > 0:
         routine = build_routine_by_budget(
-            profile.get("skin_type", "normal"),
-            profile.get("concerns", []),
+            profile,
             req.max_budget,
             region=req.region,
         )
@@ -431,8 +543,7 @@ async def get_routine(req: RoutineRequest):
         }
     tier = req.budget if req.budget in ("drugstore", "mid", "luxury") else "mid"
     routine = build_routine(
-        profile.get("skin_type", "normal"),
-        profile.get("concerns", []),
+        profile,
         tier,
         region=req.region,
     )
@@ -542,6 +653,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+async def warm_catalog():
+    asyncio.create_task(warm_live_catalog(db, list(_BASE_PRODUCTS) + all_seed()))
 
 
 @app.on_event("shutdown")

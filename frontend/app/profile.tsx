@@ -8,8 +8,32 @@ import { theme, typography } from "@/src/theme";
 import { api, getDeviceId } from "@/src/api";
 import { storage } from "@/src/storage";
 import type { Profile } from "@/src/types";
-import { CONCERN_LABELS } from "@/src/types";
+import { CONCERN_LABELS, SKIN_TONES } from "@/src/types";
+import FaceMap, { zonesFor } from "@/src/components/FaceMap";
 import { fetchRegions, loadRegion, type Region } from "@/src/region-store";
+
+const CONCERN_NOTES: Record<string, string> = {
+  acne: "Breakouts usually cluster where oil glands are busiest. Gentle exfoliation and non-comedogenic textures help most.",
+  hyperpigmentation: "Dark marks are leftover melanin. Daily SPF stops them deepening; vitamin C and niacinamide fade them over weeks.",
+  dryness: "Your barrier is losing water faster than it holds it. Ceramides and a richer night cream rebuild it.",
+  oiliness: "Extra sebum, often in the T-zone. Light gels and niacinamide balance it without stripping.",
+  wrinkles: "Fine lines show where skin folds most. Retinoids at night and SPF by day are the proven pair.",
+  dullness: "A build-up of dead cells scatters light. Mild acids and antioxidants bring back glow.",
+  redness: "A sign of irritation or a reactive barrier. Fragrance-free, soothing formulas keep it calm.",
+  large_pores: "Pores look bigger when filled with oil. BHA keeps them clear so they look smaller.",
+  dehydration: "Skin short on water, not oil. Humectants like hyaluronic acid plump it back up.",
+  dark_spots: "Spots from sun or old blemishes. Consistent SPF plus brightening serums fade them.",
+  texture: "Uneven surface from slow cell turnover. Gentle exfoliation smooths it over time.",
+  sun_damage: "Cumulative UV shows as spots and lines. Daily broad-spectrum SPF is non-negotiable.",
+};
+
+const CLIMATE_LABELS: Record<string, string> = {
+  humid: "Hot & humid", dry: "Hot & dry", temperate: "Mild", cold: "Cold winters", varies: "Changes often",
+};
+const DEPTH_LABELS: Record<string, string> = { minimal: "3 steps", balanced: "4 steps", full: "Full 5-step" };
+const AVOID_LABELS: Record<string, string> = {
+  fragrance: "Fragrance", essential_oils: "Essential oils", alcohol: "Drying alcohol", strong_actives: "Strong actives",
+};
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -31,6 +55,14 @@ export default function ProfileScreen() {
   }, []);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const setTone = async (tone: string) => {
+    if (!profile) return;
+    setProfile({ ...profile, avatar_tone: tone });
+    try {
+      await api(`/profile/${deviceId}/tone`, { method: "PATCH", body: JSON.stringify({ avatar_tone: tone }) });
+    } catch {}
+  };
 
   const reset = () => {
     Alert.alert(
@@ -55,11 +87,56 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.root} edges={["top"]} testID="profile-screen">
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.caption}>ACCOUNT</Text>
-        <Text style={styles.title}>Your skin, in your words.</Text>
+        <Pressable testID="profile-back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)"))} style={styles.backBtn}>
+          <Feather name="arrow-left" size={20} color={theme.color.onSurface} />
+        </Pressable>
+        <Text style={styles.caption}>PROFILE</Text>
+        <Text style={styles.title}>Your skin, mapped.</Text>
 
         {profile ? (
           <>
+            <FaceMap tone={profile.avatar_tone} zones={zonesFor(profile.concern_zones, profile.concerns || [])} />
+            <View style={styles.toneRow}>
+              {SKIN_TONES.map((t) => (
+                <Pressable
+                  key={t.key}
+                  testID={`profile-tone-${t.key}`}
+                  accessibilityLabel={`${t.label} skin tone`}
+                  onPress={() => setTone(t.key)}
+                  hitSlop={8}
+                  style={[styles.toneSwatch, { backgroundColor: t.color }, (profile.avatar_tone || "tone_3") === t.key && styles.toneSel]}
+                />
+              ))}
+            </View>
+
+            {(profile.concerns || []).length > 0 && (
+              <View style={styles.card}>
+                <Text style={styles.cardLabel}>WHAT WE&apos;RE SEEING</Text>
+                {(profile.concerns || []).map((c) => (
+                  <View key={c} style={styles.noteRow} testID={`profile-concern-${c}`}>
+                    <Text style={styles.noteTitle}>{CONCERN_LABELS[c] || c}</Text>
+                    <Text style={styles.noteBody}>{CONCERN_NOTES[c] || "We'll tune your routine around this."}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            <View style={styles.prefRow}>
+              <View style={styles.prefCell}>
+                <Text style={styles.cardLabel}>CLIMATE</Text>
+                <Text style={styles.prefValue}>{CLIMATE_LABELS[profile.climate || ""] || "—"}</Text>
+              </View>
+              <View style={styles.prefCell}>
+                <Text style={styles.cardLabel}>ROUTINE</Text>
+                <Text style={styles.prefValue}>{DEPTH_LABELS[profile.routine_depth || "full"]}</Text>
+              </View>
+            </View>
+            {(profile.avoid || []).length > 0 && (
+              <View style={styles.card}>
+                <Text style={styles.cardLabel}>KEPT OUT OF YOUR ROUTINE</Text>
+                <Text style={styles.cardValueSmall}>{(profile.avoid || []).map((a) => AVOID_LABELS[a] || a).join(" · ")}</Text>
+              </View>
+            )}
             <View style={styles.card}>
               <Text style={styles.cardLabel}>SKIN TYPE</Text>
               <Text style={styles.cardValue}>{profile.skin_type}</Text>
@@ -75,20 +152,6 @@ export default function ProfileScreen() {
             <View style={styles.card}>
               <Text style={styles.cardLabel}>SENSITIVITY</Text>
               <Text style={styles.cardValue}>{profile.sensitivity}</Text>
-            </View>
-
-            <View style={styles.card}>
-              <Text style={styles.cardLabel}>CONCERNS</Text>
-              <View style={styles.chipWrap}>
-                {(profile.concerns || []).length === 0 && (
-                  <Text style={styles.cardValueSmall}>None recorded.</Text>
-                )}
-                {(profile.concerns || []).map((c) => (
-                  <View key={c} style={styles.chip}>
-                    <Text style={styles.chipTxt}>{CONCERN_LABELS[c] || c}</Text>
-                  </View>
-                ))}
-              </View>
             </View>
 
             {profile.notes && (
@@ -170,7 +233,17 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.surface },
-  scroll: { paddingHorizontal: theme.space.lg, paddingTop: theme.space.md, paddingBottom: theme.space.xxxl },
+  scroll: { paddingHorizontal: theme.space.lg, paddingTop: theme.space.sm, paddingBottom: theme.space.xxxl, width: "100%", maxWidth: 640, alignSelf: "center" },
+  backBtn: { width: 44, height: 44, justifyContent: "center", marginBottom: theme.space.xs },
+  toneRow: { flexDirection: "row", justifyContent: "center", gap: theme.space.md, marginBottom: theme.space.md },
+  toneSwatch: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: "transparent" },
+  toneSel: { borderColor: theme.color.surfaceInverse, transform: [{ scale: 1.15 }] },
+  noteRow: { marginTop: theme.space.sm, marginBottom: theme.space.sm },
+  noteTitle: { fontSize: 15, fontWeight: "600", color: theme.color.onSurface, marginBottom: 2 },
+  noteBody: { fontSize: 14, lineHeight: 20, color: theme.color.onSurfaceSecondary },
+  prefRow: { flexDirection: "row", gap: theme.space.md, borderBottomWidth: 1, borderBottomColor: theme.color.divider, paddingVertical: theme.space.md },
+  prefCell: { flex: 1 },
+  prefValue: { fontSize: 16, color: theme.color.onSurface, fontWeight: "500" },
   caption: { ...typography.caption, marginBottom: theme.space.xs },
   title: { ...typography.displayL, marginBottom: theme.space.lg },
   card: {

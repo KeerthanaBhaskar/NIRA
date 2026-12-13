@@ -1,6 +1,5 @@
 import { useCallback, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from "react-native";
-import { Image } from "expo-image";
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Linking } from "react-native";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Feather from "@react-native-vector-icons/feather";
@@ -14,27 +13,46 @@ import RetailerLinks from "@/src/components/RetailerLinks";
 import IngredientSheet from "@/src/components/IngredientSheet";
 import { loadRegion, formatPrice } from "@/src/region-store";
 import AskNira from "@/src/components/AskNira";
+import ProductImage from "@/src/components/ProductImage";
+import MoodImage from "@/src/components/MoodImage";
 
 export default function ProductDetail() {
-  const { id, swap } = useLocalSearchParams<{ id: string; swap?: string }>();
+  const { id, swap, step } = useLocalSearchParams<{ id: string; swap?: string; step?: string }>();
   const router = useRouter();
   const [product, setProduct] = useState<Product | null>(null);
   const [alts, setAlts] = useState<Product[]>([]);
   const [showAll, setShowAll] = useState(false);
   const [selectedIngredient, setSelectedIngredient] = useState<string | null>(null);
   const [askOpen, setAskOpen] = useState(false);
+  const [missing, setMissing] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
     const region = await loadRegion();
-    const suffix = `?region=${encodeURIComponent(region)}`;
-    const p = await api<Product>(`/products/${id}${suffix}`);
-    setProduct(p);
-    const a = await api<{ alternatives: Product[] }>(`/products/${id}/alternatives${suffix}`);
+    const suffix = `?region=${encodeURIComponent(region)}${step ? `&step=${encodeURIComponent(step)}` : ""}`;
+    try {
+      const p = await api<Product>(`/products/${id}${suffix}`);
+      setProduct(p);
+    } catch {
+      setMissing(true);
+      return;
+    }
+    const a = await api<{ alternatives: Product[] }>(`/products/${id}/alternatives${suffix}`).catch(() => ({ alternatives: [] }));
     setAlts(a.alternatives);
-  }, [id]);
+  }, [id, step]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  if (missing) {
+    return (
+      <SafeAreaView style={styles.loader} testID="product-missing">
+        <Text style={styles.why}>We couldn&apos;t load this product right now.</Text>
+        <Pressable onPress={() => router.back()} style={[styles.altsBtn, { paddingHorizontal: theme.space.xl, marginTop: theme.space.lg }]}>
+          <Text style={styles.altsBtnTxt}>Go back</Text>
+        </Pressable>
+      </SafeAreaView>
+    );
+  }
 
   if (!product) {
     return (
@@ -58,17 +76,25 @@ export default function ProductDetail() {
         </View>
 
         <View style={styles.imgWrap}>
-          <Image source={product.image} style={styles.img} contentFit="cover" />
+          <MoodImage step={product.step} style={styles.img} />
         </View>
 
         <View style={styles.body}>
           <Text style={styles.brand}>{product.brand}</Text>
           <Text style={styles.name}>{product.name}</Text>
           <View style={styles.metaRow}>
-            <Text style={styles.price}>{formatPrice(product)}</Text>
-            <View style={styles.tierChip}>
-              <Text style={styles.tierChipTxt}>{product.tier.toUpperCase()}</Text>
-            </View>
+            <Text style={styles.price}>{product.price_estimated ? "~" : ""}{formatPrice(product)}</Text>
+            {product.tier && product.tier !== "live" && (
+              <View style={styles.tierChip}>
+                <Text style={styles.tierChipTxt}>{product.tier.toUpperCase()}</Text>
+              </View>
+            )}
+            {product.live && (
+              <View style={styles.liveChip} testID="product-live-badge">
+                <Feather name="check-circle" size={11} color={theme.color.success} />
+                <Text style={styles.liveChipTxt}>LIVE DATA</Text>
+              </View>
+            )}
           </View>
 
           <View style={styles.section}>
@@ -78,8 +104,20 @@ export default function ProductDetail() {
 
           <View style={styles.section}>
             <Text style={styles.sectionLabel}>WHERE TO BUY</Text>
-            <RetailerLinks retailers={product.retailers} />
-            <Text style={styles.affiliateNote}>Aura may earn a small commission on qualifying purchases — at no extra cost to you.</Text>
+            <View style={styles.packRow} testID="product-packaging">
+              <ProductImage uri={product.image} brand={product.brand} style={styles.packImg} size="sm" />
+              <Text style={styles.packTxt} testID="product-image-credit">
+                {product.image
+                  ? `Actual packaging, so you can spot it in store · photo via ${product.image_source || "Open Beauty Facts"}`
+                  : "No verified packaging photo yet — search the exact name below."}
+              </Text>
+            </View>
+            {product.retailers.length > 0 ? (
+              <RetailerLinks retailers={product.retailers} />
+            ) : (
+              <Text style={styles.why}>No confirmed stockist in your region yet.</Text>
+            )}
+            <Text style={styles.affiliateNote}>Only stores that carry this brand in your region are shown. NIRA may earn a small commission on qualifying purchases — at no extra cost to you.</Text>
           </View>
 
           <View style={styles.section}>
@@ -105,8 +143,25 @@ export default function ProductDetail() {
             <Text style={styles.tapHint}>Tap any ingredient for a plain-English breakdown.</Text>
           </View>
 
+          {(product.review_sources || []).length > 0 && (
+            <View style={styles.section} testID="product-reviews">
+              <Text style={styles.sectionLabel}>READ REAL REVIEWS</Text>
+              {(product.review_sources || []).map((r, i) => (
+                <Pressable key={r.url} testID={`review-source-${i}`} onPress={() => Linking.openURL(r.url)} style={styles.reviewRow}>
+                  <Feather name="message-square" size={15} color={theme.color.brand} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.reviewLabel}>{r.label}</Text>
+                    <Text style={styles.reviewSource}>Source: {r.source}</Text>
+                  </View>
+                  <Feather name="external-link" size={13} color={theme.color.muted} />
+                </Pressable>
+              ))}
+            </View>
+          )}
+
           <View style={styles.section}>
-            <Text style={styles.sectionLabel}>FULL INGREDIENT LIST</Text>
+            <Text style={styles.sectionLabel}>FULL INGREDIENT LIST{product.ingredients_source ? ` · VIA ${product.ingredients_source.toUpperCase()}` : ""}</Text>
+            {product.ingredients.length === 0 && <Text style={styles.why}>No ingredient list published for this product yet.</Text>}
             <View style={styles.ingList}>
               {shownIngs.map((ing, i) => (
                 <Pressable
@@ -141,7 +196,7 @@ export default function ProductDetail() {
                   style={styles.altRow}
                   onPress={() => router.replace(`/product/${a.id}`)}
                 >
-                  <Image source={a.image} style={styles.altImg} contentFit="cover" />
+                  <MoodImage step={a.step} style={styles.altImg} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.altName} numberOfLines={1}>{a.name}</Text>
                     <Text style={styles.altBrand}>{a.brand} · {formatPrice(a)}</Text>
@@ -152,7 +207,14 @@ export default function ProductDetail() {
             </View>
           )}
 
-          {swap !== "1" && (
+          {product.source_url && (
+            <Pressable testID="product-source-link" onPress={() => Linking.openURL(product.source_url!)} style={styles.sourceLink}>
+              <Text style={styles.sourceLinkTxt}>View the live product record on Open Beauty Facts</Text>
+              <Feather name="external-link" size={12} color={theme.color.muted} />
+            </Pressable>
+          )}
+
+          {swap !== "1" && alts.length > 0 && (
             <Pressable
               testID="product-see-alts"
               style={styles.altsBtn}
@@ -163,7 +225,7 @@ export default function ProductDetail() {
             </Pressable>
           )}
 
-          <View style={{ height: theme.space.xxxl }} />
+          <View style={{ height: theme.space.xxxl * 2 }} />
         </View>
       </ScrollView>
 
@@ -190,7 +252,17 @@ export default function ProductDetail() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.surface },
   loader: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: theme.color.surface },
-  scroll: { paddingBottom: theme.space.xl },
+  scroll: { paddingBottom: theme.space.xl, width: "100%", maxWidth: 720, alignSelf: "center" },
+  packRow: { flexDirection: "row", alignItems: "center", gap: theme.space.md, marginBottom: theme.space.md },
+  packImg: { width: 56, height: 56, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.border },
+  packTxt: { flex: 1, fontSize: 12, lineHeight: 17, color: theme.color.muted },
+  liveChip: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: theme.radius.sm, backgroundColor: theme.color.surfaceSecondary },
+  liveChipTxt: { fontSize: 10, letterSpacing: 1.2, color: theme.color.success, fontWeight: "700" },
+  reviewRow: { flexDirection: "row", alignItems: "center", gap: theme.space.md, minHeight: 52, borderBottomWidth: 1, borderBottomColor: theme.color.divider },
+  reviewLabel: { fontSize: 14, color: theme.color.onSurface, fontWeight: "500" },
+  reviewSource: { fontSize: 11, color: theme.color.muted, marginTop: 2 },
+  sourceLink: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44, marginBottom: theme.space.md },
+  sourceLinkTxt: { fontSize: 12, color: theme.color.muted, textDecorationLine: "underline" },
   topBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -204,7 +276,10 @@ const styles = StyleSheet.create({
   imgWrap: {
     marginHorizontal: theme.space.lg,
     aspectRatio: 1,
+    maxHeight: 420,
     borderRadius: theme.radius.lg,
+    borderWidth: 1,
+    borderColor: theme.color.border,
     backgroundColor: theme.color.surfaceSecondary,
     overflow: "hidden",
   },

@@ -1,3 +1,4 @@
+import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import Feather from "@react-native-vector-icons/feather";
 
@@ -10,13 +11,25 @@ type Props = {
   testID?: string;
 };
 
-const ITEMS: { key: keyof SafetyFlags; label: string; short: string; icon: keyof typeof Feather.glyphMap }[] = [
+const ITEMS: { key: keyof SafetyFlags; label: string; short: string; icon: React.ComponentProps<typeof Feather>["name"] }[] = [
   { key: "pregnancy_safe", label: "Pregnancy-Safe", short: "Preg-safe", icon: "heart" },
   { key: "fragrance_free", label: "Fragrance-Free", short: "Frag-free", icon: "wind" },
   { key: "alcohol_free", label: "Alcohol-Free", short: "No alc.", icon: "droplet" },
 ];
 
 export default function SafetyBadges({ flags, compact, testID }: Props) {
+  if (ITEMS.every((i) => flags[i.key] === null || flags[i.key] === undefined)) {
+    return (
+      <View style={styles.row} testID="safety-unknown">
+        <View style={[styles.pill, styles.pillOff, compact && styles.pillCompact]}>
+          <Feather name="help-circle" size={compact ? 10 : 12} color={theme.color.muted} />
+          <Text style={[compact ? styles.txtCompact : styles.txt, { color: theme.color.muted }]}>
+            Not enough ingredient data to check
+          </Text>
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={styles.row} testID={testID || "safety-badges"}>
       {ITEMS.map((item) => {

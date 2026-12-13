@@ -34,6 +34,7 @@ export default function RootLayout() {
           <Stack.Screen name="progress" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="reminders" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="region" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="profile" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="product/[id]" options={{ animation: "slide_from_right" }} />
         </Stack>
       </SafeAreaProvider>

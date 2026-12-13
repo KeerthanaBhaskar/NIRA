@@ -1,13 +1,14 @@
+import React from "react";
 import { View, Text, StyleSheet, Pressable, Linking } from "react-native";
 import Feather from "@react-native-vector-icons/feather";
 
 import { theme } from "@/src/theme";
 import type { Retailer } from "@/src/types";
 
-const ICON: Record<string, keyof typeof Feather.glyphMap> = {
+type IconName = React.ComponentProps<typeof Feather>["name"];
+const ICON: Record<string, IconName> = {
   Amazon: "shopping-cart",
-  Sephora: "shopping-bag",
-  Ulta: "gift",
+  "Official site": "globe",
 };
 
 export default function RetailerLinks({ retailers, testIDPrefix = "retailer" }: { retailers: Retailer[]; testIDPrefix?: string }) {
@@ -20,7 +21,7 @@ export default function RetailerLinks({ retailers, testIDPrefix = "retailer" }: 
           onPress={() => Linking.openURL(r.url)}
           style={styles.btn}
         >
-          <Feather name={ICON[r.name] || "external-link"} size={14} color={theme.color.onSurface} />
+          <Feather name={ICON[r.name] || "shopping-bag"} size={14} color={theme.color.onSurface} />
           <Text style={styles.txt}>{r.name}</Text>
           <Feather name="external-link" size={11} color={theme.color.muted} />
         </Pressable>

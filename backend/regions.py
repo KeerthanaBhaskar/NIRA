@@ -150,6 +150,119 @@ def normalize_region(code):
     return up if up in REGIONS else "US"
 
 
+# Brand-level stockist knowledge: which of each region's local retailers
+# actually carry the brand. Retailers not listed are never shown for that
+# brand, so a button only appears where the product can really be bought.
+BRAND_STOCKISTS = {
+    "cerave": ["Ulta", "Nykaa", "Tira", "Boots", "Chemist Warehouse", "Adore Beauty", "Shoppers Drug Mart", "Douglas"],
+    "cetaphil": ["Ulta", "Nykaa", "Tira", "Boots", "Chemist Warehouse", "Shoppers Drug Mart"],
+    "fresh": ["Sephora", "Nykaa", "Douglas"],
+    "tatcha": ["Sephora", "Cult Beauty"],
+    "thayers": ["Ulta", "Nykaa", "Boots"],
+    "paula's choice": ["Sephora", "Ulta", "Nykaa", "Cult Beauty", "Adore Beauty", "Douglas", "Flaconi"],
+    "sunday riley": ["Sephora", "Cult Beauty"],
+    "the ordinary": ["Sephora", "Ulta", "Nykaa", "Boots", "Cult Beauty", "Adore Beauty", "Douglas", "Flaconi", "Shoppers Drug Mart"],
+    "good molecules": ["Ulta"],
+    "skinceuticals": ["Nykaa", "Adore Beauty", "Douglas", "Shoppers Drug Mart"],
+    "drunk elephant": ["Sephora", "Cult Beauty", "Nykaa", "Tira", "Douglas"],
+    "neutrogena": ["Ulta", "Nykaa", "Boots", "Chemist Warehouse", "Shoppers Drug Mart"],
+    "kiehl's": ["Ulta", "Nykaa", "Boots", "Douglas", "Adore Beauty"],
+    "la mer": ["Nykaa", "Boots", "Douglas", "Adore Beauty"],
+    "eltamd": [],
+    "la roche-posay": ["Ulta", "Nykaa", "Tira", "Boots", "Chemist Warehouse", "Adore Beauty", "Douglas", "Flaconi", "Shoppers Drug Mart"],
+    "supergoop!": ["Sephora", "Ulta", "Cult Beauty"],
+    "minimalist": ["Nykaa", "Tira"],
+    "plum": ["Nykaa", "Tira"],
+    "dot & key": ["Nykaa", "Tira"],
+    "the inkey list": ["Sephora", "Boots", "Cult Beauty"],
+    "beauty pie": [],
+    "ultra violette": ["Sephora", "Cult Beauty", "Adore Beauty"],
+    "go-to": ["Adore Beauty"],
+    "alpha-h": ["Adore Beauty", "Cult Beauty"],
+    "eucerin": ["Boots", "Chemist Warehouse", "Shoppers Drug Mart"],
+    "nivea": ["Boots", "Chemist Warehouse", "Flaconi"],
+    "babor": ["Douglas", "Flaconi"],
+    "vichy": ["Nykaa", "Boots", "Chemist Warehouse", "Douglas", "Flaconi", "Shoppers Drug Mart"],
+    # Beauty / complexion
+    "ilia": ["Sephora", "Cult Beauty"],
+    "nars": ["Sephora", "Ulta", "Nykaa", "Boots", "Douglas", "Shoppers Drug Mart"],
+    "laura mercier": ["Sephora", "Ulta", "Nykaa", "Boots", "Douglas"],
+    "e.l.f.": ["Ulta", "Nykaa", "Boots", "Chemist Warehouse", "Shoppers Drug Mart"],
+    "lakmé": ["Nykaa", "Tira"],
+    "kosas": ["Sephora", "Cult Beauty"],
+    "maybelline": ["Ulta", "Nykaa", "Tira", "Boots", "Chemist Warehouse", "Douglas", "Flaconi", "Shoppers Drug Mart"],
+    "glossier": ["Sephora"],
+    "rare beauty": ["Sephora"],
+    "laneige": ["Sephora", "Nykaa", "Tira", "Boots", "Cult Beauty", "Adore Beauty", "Douglas"],
+    "rhode": ["Sephora"],
+    "summer fridays": ["Sephora", "Cult Beauty"],
+    "benefit": ["Sephora", "Ulta", "Nykaa", "Boots", "Douglas", "Adore Beauty", "Shoppers Drug Mart"],
+    "thrive causemetics": [],
+    "essence": ["Ulta", "Boots", "Douglas", "Flaconi", "Nykaa"],
+    "tower 28": ["Sephora"],
+    "colorescience": ["Ulta"],
+    "clinique": ["Sephora", "Ulta", "Nykaa", "Boots", "Douglas", "Adore Beauty", "Shoppers Drug Mart"],
+}
+
+# Brands that don't sell through Amazon — never show an Amazon button.
+NO_AMAZON = {"glossier", "rare beauty", "rhode", "beauty pie", "drunk elephant", "thrive causemetics"}
+
+# Brands that sell direct; shown as an "Official site" button.
+OFFICIAL_SITES = {
+    "beauty pie": "https://www.beautypie.com",
+    "glossier": "https://www.glossier.com",
+    "rhode": "https://www.rhodeskin.com",
+    "thrive causemetics": "https://thrivecausemetics.com",
+    "eltamd": "https://eltamd.com",
+    "go-to": "https://gotoskincare.com",
+    "colorescience": "https://www.colorescience.com",
+}
+
+
+def _amazon_url(sku: str, region: str) -> str:
+    r = REGIONS[region]
+    q = urllib.parse.quote_plus(sku)
+    amazon_tag = os.environ.get(r["tag_env"], "").strip() or os.environ.get(
+        "AMAZON_AFFILIATE_TAG", ""
+    ).strip()
+    url = f"https://www.{r['amazon_domain']}/s?k={q}"
+    if amazon_tag:
+        url += f"&tag={amazon_tag}"
+    return url
+
+
+def stockists_for(brand: str, name: str, region: str) -> list[dict]:
+    """Only retailers known to carry this brand in this region. Each link
+    searches the store for the exact brand + product name."""
+    region = normalize_region(region)
+    key = (brand or "").strip().lower()
+    sku = f"{brand} {name}"
+    q = urllib.parse.quote_plus(sku)
+    out = []
+    if key not in NO_AMAZON:
+        out.append({"name": "Amazon", "url": _amazon_url(sku, region)})
+    carried = BRAND_STOCKISTS.get(key, [])
+    for extra in REGIONS[region]["extras"]:
+        if extra["name"] in carried:
+            out.append({"name": extra["name"], "url": extra["url_template"].format(q=q)})
+    if key in OFFICIAL_SITES:
+        out.append({"name": "Official site", "url": OFFICIAL_SITES[key]})
+    return out
+
+
+def review_sources_for(brand: str, name: str, region: str, stockists: list[dict]) -> list[dict]:
+    """Where to read real customer reviews for this exact product."""
+    q = urllib.parse.quote_plus(f"{brand} {name}")
+    out = [{"source": s["name"], "label": f"Customer reviews on {s['name']}", "url": s["url"]}
+           for s in stockists if s["name"] != "Official site"][:2]
+    out.append({
+        "source": "Reddit",
+        "label": "Real-user threads on r/SkincareAddiction",
+        "url": f"https://www.reddit.com/r/SkincareAddiction/search/?q={q}",
+    })
+    return out
+
+
 def retailers_for(sku: str, region: str):
     region = normalize_region(region)
     r = REGIONS[region]

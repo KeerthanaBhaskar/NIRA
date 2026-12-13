@@ -1,0 +1,42 @@
+{
+  "summary": "Iteration 12 tested backend and frontend. Backend: 42/42 pass in the new test_iter12_beauty_mood_routine.py plus test_live_catalog_phase.py. Checked: /beauty returns only skin_tint, tinted_spf, cheek, powder and lip_treatment in US, IN and UK, every product has at least 1 retailer, and the removed categories (mascara, brow, concealer, foundation) come back empty. Trending OBF detail with ?step= has the same price and step as the card, and safety flags are null when there are fewer than 5 ingredients. Routine for a full-depth profile includes serum for drugstore, mid and luxury, and for max_budget 250 (total stays at or under 250). Frontend at 375x667 plus a 1920 check: the welcome hero shows a diverse group of women (hero-welcome.jpg). Home steps, trending cards, routine cards, the swap sheet, Beauty cards and the product detail hero all render MoodImage (mood-<step>), and the only real packshot is the small thumb in the product-packaging row. Beauty products without a photo get a brand tile with the 'No verified packaging photo yet' credit text. The 6 Beauty chips have the right labels and every category filter works. Trending detail shows safety-unknown and the price matches the card (~$14, ~$24). Regression passed: 4 tabs, the 8-question quiz (profile saved and routed home), profile (tone swatches 36px plus hitSlop 8), and coach (1 LLM call answered in under 14s). No page errors and no deprecated Expo packages found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/beauty", "issue": "The catalog still has 'Even Better Clinical Serum Foundation SPF 20' (Clinique, coverage 'medium'), filed as skin_tint. Its name says foundation and it is medium coverage, which goes against the user's 'only sheer skincare-first tints' request. beauty.py:43"},
+      {"endpoint": "GET /api/beauty?region=IN", "issue": "IN only returns skin_tint (6), tinted_spf (1) and lip_treatment (1). There are 0 cheek and 0 powder products, so the 'Skincare Blush' and 'Skin Powder' chips open an empty state in IN."},
+      {"endpoint": "GET /api/beauty (skin_type)", "issue": "Smart match removes products whose 'suits' list doesn't include the user's skin type: US 'All' drops from 20 to 15 for combination skin. The UI says 'Ranked for ... skin', which suggests re-ordering only."},
+      {"endpoint": "POST /api/routine budget=mid", "issue": "The tier fallback now uses any tier (toner for mid picks a drugstore product). This is intended, but backend_test.py::test_routine_budget[mid] expects a strict tier match, so it is stale."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Welcome (375x667)", "issues": ["The title and the 'NIRA · SKINCARE' caption sit on top of the faces and light clothing, where the gradient is still mostly transparent (it starts at 55%). The caption has low contrast. Start the gradient earlier or add a text shadow."]},
+      {"screen": "Beauty", "issues": ["Category chips are 36px tall and texture chips 32px, both under 44pt with no hitSlop.", "Every card in a category uses the same mood image (for example 5 identical skin_tint photos in a row), which looks repetitive.", "At 1920 the grid is centred (maxWidth 1080), but the header, chips and 'Suited to my skin' row stay left-aligned full width, so the layout looks inconsistent. Last-row cards are also slightly wider than the cards in full rows."]},
+      {"screen": "Product detail / Home (375x667)", "issues": ["The floating 'Ask about this' / 'Ask NIRA' pill covers content on first view (the safety-unknown pill on trending detail, the step 02 checkbox on Home). It can be scrolled past, but consider more bottom padding."]},
+      {"screen": "Routine swap sheet", "issues": ["On the 'Current' row the price sits to the left, out of line with the other rows (layout shift)."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter12_beauty_mood_routine.py", "/app/backend/tests/test_live_catalog_phase.py", "/app/test_reports/pytest/pytest_iter12.xml"],
+  "action_items": [
+    "Decide whether to drop or reclassify the Clinique 'Serum Foundation' (medium coverage) to match the sheer-only brief. Also consider removing 'medium' from the texture chips.",
+    "In regions with no stock for a category (IN cheek and powder), hide those Beauty chips or add verified IN products.",
+    "Fix the Smart match copy ('Ranked for') or make it rank instead of filter.",
+    "Make Beauty category and texture chips at least 44pt (height or hitSlop). Centre the Beauty header and chips on wide screens to match the grid.",
+    "Make the welcome text easier to read over the photo (gradient or text shadow).",
+    "backend_test.py has 12 stale tests (pre-stockist retailer sets, the foundation category, the removed bt id for UK GBP, the strict mid-tier match). Retire them or update them to the new catalog."
+  ],
+  "critical_code_review_comments": [
+    "find_beauty_by_id returns products with no retailers in the region (the list hides them, the detail doesn't). This is fine because the UI shows 'No confirmed stockist', but it is inconsistent.",
+    "The cat-trending.jpg mood image shows unlabeled bottles and jars. They are label-free, but the user asked for no bottle-style imagery."
+  ],
+  "updated_files": ["/app/backend/tests/test_live_catalog_phase.py (updated the stale beauty categories assertion)", "/app/backend/tests/test_iter12_beauty_mood_routine.py (new)"],
+  "success_rate": {"backend": "100% (42/42 current suites; backend_test.py has 12 stale failures)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "Created TEST_ device profiles (pytest TEST_<uuid>, UI TEST_iter12_quiz) and deleted them by device_id afterwards. 1 coach LLM call was made with the TEST device.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest tests/test_iter12_beauty_mood_routine.py and tests/test_live_catalog_phase.py. backend_test.py is mostly stale. The env key is EXPO_PUBLIC_BACKEND_URL. Region localStorage keys are aura_region_v1 and aura_region_auto_v1=1. Device t-dev-1 has minimal depth (AM: cleanser, moisturizer, sunscreen), so use a quiz/TEST_ profile with routine_depth 'full' to check serum. Trending detail URLs look like /product/obf-<code>?step=<step>."
+}

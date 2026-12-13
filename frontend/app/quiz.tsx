@@ -6,13 +6,16 @@ import Feather from "@react-native-vector-icons/feather";
 
 import { theme, typography } from "@/src/theme";
 import { api, getDeviceId } from "@/src/api";
+import { SKIN_TONES } from "@/src/types";
 
 type Q = {
   key: string;
   title: string;
   subtitle?: string;
   multi?: boolean;
-  options: { value: string; label: string }[];
+  exclusive?: string; // option that clears all others in a multi question
+  swatches?: boolean;
+  options: { value: string; label: string; color?: string }[];
 };
 
 const QUESTIONS: Q[] = [
@@ -44,12 +47,51 @@ const QUESTIONS: Q[] = [
     ],
   },
   {
-    key: "sensitivity",
-    title: "How sensitive is your skin?",
+    key: "concern_zones",
+    title: "Where on your face do you notice it most?",
+    subtitle: "We'll circle these on your face map.",
+    multi: true,
     options: [
-      { value: "low", label: "Rarely reacts to products" },
-      { value: "medium", label: "Sometimes stings or tingles" },
-      { value: "high", label: "Reacts often, easily irritated" },
+      { value: "forehead", label: "Forehead" },
+      { value: "t_zone", label: "T-zone & nose" },
+      { value: "cheeks", label: "Cheeks" },
+      { value: "under_eyes", label: "Under-eyes" },
+      { value: "around_mouth", label: "Around the mouth" },
+      { value: "chin", label: "Chin & jaw" },
+    ],
+  },
+  {
+    key: "avoid",
+    title: "Does anything make your skin react?",
+    subtitle: "We'll keep these out of your routine.",
+    multi: true,
+    exclusive: "none",
+    options: [
+      { value: "fragrance", label: "Fragrance" },
+      { value: "essential_oils", label: "Essential oils" },
+      { value: "alcohol", label: "Drying alcohol" },
+      { value: "strong_actives", label: "Strong acids or retinoids" },
+      { value: "none", label: "Nothing I know of" },
+    ],
+  },
+  {
+    key: "climate",
+    title: "What's the weather like where you live?",
+    options: [
+      { value: "humid", label: "Hot and humid" },
+      { value: "dry", label: "Hot and dry" },
+      { value: "temperate", label: "Mild, a bit of everything" },
+      { value: "cold", label: "Cold, long winters" },
+      { value: "varies", label: "I travel a lot / it changes" },
+    ],
+  },
+  {
+    key: "routine_depth",
+    title: "How many steps do you actually want?",
+    options: [
+      { value: "minimal", label: "Keep it to 3 steps" },
+      { value: "balanced", label: "4 steps — a little extra" },
+      { value: "full", label: "The full 5-step ritual" },
     ],
   },
   {
@@ -62,19 +104,32 @@ const QUESTIONS: Q[] = [
       { value: "45_plus", label: "45+" },
     ],
   },
+  {
+    key: "avatar_tone",
+    title: "Pick the tone for your face map.",
+    subtitle: "Only used to draw your avatar — you can change it later.",
+    swatches: true,
+    options: SKIN_TONES.map((t) => ({ value: t.key, label: t.label, color: t.color })),
+  },
 ];
+
+function sensitivityFrom(avoid: string[]): string {
+  const n = avoid.filter((a) => a !== "none").length;
+  return n >= 2 ? "high" : n === 1 ? "medium" : "low";
+}
 
 export default function Quiz() {
   const router = useRouter();
   const [i, setI] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, any>>({ concerns: [] });
+  const [answers, setAnswers] = useState<Record<string, any>>({ concerns: [], concern_zones: [], avoid: [] });
   const [submitting, setSubmitting] = useState(false);
   const q = QUESTIONS[i];
 
   const pick = (val: string) => {
     if (q.multi) {
       const cur: string[] = answers[q.key] || [];
-      const next = cur.includes(val) ? cur.filter((v) => v !== val) : [...cur, val];
+      let next = cur.includes(val) ? cur.filter((v) => v !== val) : [...cur, val];
+      if (q.exclusive) next = val === q.exclusive ? (next.includes(val) ? [val] : []) : next.filter((v) => v !== q.exclusive);
       setAnswers({ ...answers, [q.key]: next });
     } else {
       setAnswers({ ...answers, [q.key]: val });
@@ -88,14 +143,20 @@ export default function Quiz() {
     setSubmitting(true);
     try {
       const id = await getDeviceId();
+      const avoid = (answers.avoid || []).filter((a: string) => a !== "none");
       await api("/quiz", {
         method: "POST",
         body: JSON.stringify({
           device_id: id,
           skin_type: answers.skin_type,
           concerns: answers.concerns || [],
-          sensitivity: answers.sensitivity || "low",
+          sensitivity: answers.skin_type === "sensitive" ? "high" : sensitivityFrom(avoid),
           age_range: answers.age_range,
+          concern_zones: answers.concern_zones || [],
+          avoid,
+          climate: answers.climate,
+          routine_depth: answers.routine_depth,
+          avatar_tone: answers.avatar_tone,
         }),
       });
       router.replace("/(tabs)");
@@ -115,35 +176,48 @@ export default function Quiz() {
         </Pressable>
         <View style={styles.progressWrap}>
           {QUESTIONS.map((_, idx) => (
-            <View
-              key={idx}
-              style={[styles.progressDot, idx <= i && styles.progressDotActive]}
-            />
+            <View key={idx} style={[styles.progressDot, idx <= i && styles.progressDotActive]} />
           ))}
         </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>
-        <Text style={styles.step}>QUESTION {i + 1} OF {QUESTIONS.length}</Text>
+        <Text style={styles.step} testID="quiz-step">QUESTION {i + 1} OF {QUESTIONS.length}</Text>
         <Text style={styles.title}>{q.title}</Text>
         {q.subtitle && <Text style={styles.subtitle}>{q.subtitle}</Text>}
 
-        <View style={{ marginTop: theme.space.xl }}>
-          {q.options.map((opt, idx) => {
-            const sel = isSelected(opt.value);
-            return (
-              <Pressable
-                key={opt.value}
-                testID={`quiz-opt-${idx}`}
-                style={[styles.option, sel && styles.optionSel]}
-                onPress={() => pick(opt.value)}
-              >
-                <Text style={[styles.optionTxt, sel && styles.optionTxtSel]}>{opt.label}</Text>
-                {sel && <Feather name="check" size={18} color={theme.color.brand} />}
-              </Pressable>
-            );
-          })}
-        </View>
+        {q.swatches ? (
+          <View style={styles.swatchGrid}>
+            {q.options.map((opt, idx) => {
+              const sel = isSelected(opt.value);
+              return (
+                <Pressable key={opt.value} testID={`quiz-opt-${idx}`} onPress={() => pick(opt.value)} style={styles.swatchItem}>
+                  <View style={[styles.swatch, { backgroundColor: opt.color }, sel && styles.swatchSel]}>
+                    {sel && <Feather name="check" size={20} color={theme.color.onSurfaceInverse} />}
+                  </View>
+                  <Text style={[styles.swatchLabel, sel && { color: theme.color.onSurface, fontWeight: "600" }]}>{opt.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : (
+          <View style={{ marginTop: theme.space.xl }}>
+            {q.options.map((opt, idx) => {
+              const sel = isSelected(opt.value);
+              return (
+                <Pressable
+                  key={opt.value}
+                  testID={`quiz-opt-${idx}`}
+                  style={[styles.option, sel && styles.optionSel]}
+                  onPress={() => pick(opt.value)}
+                >
+                  <Text style={[styles.optionTxt, sel && styles.optionTxtSel]}>{opt.label}</Text>
+                  {sel && <Feather name="check" size={18} color={theme.color.brand} />}
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
 
       <View style={styles.footer}>
@@ -182,11 +256,11 @@ const styles = StyleSheet.create({
     paddingBottom: theme.space.md,
     gap: theme.space.md,
   },
-  close: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   progressWrap: { flex: 1, flexDirection: "row", gap: 4, alignItems: "center" },
   progressDot: { flex: 1, height: 3, borderRadius: 2, backgroundColor: theme.color.surfaceTertiary },
   progressDotActive: { backgroundColor: theme.color.surfaceInverse },
-  body: { paddingHorizontal: theme.space.lg, paddingBottom: theme.space.xl },
+  body: { paddingHorizontal: theme.space.lg, paddingBottom: theme.space.xl, width: "100%", maxWidth: 640, alignSelf: "center" },
   step: { fontSize: 11, letterSpacing: 1.8, color: theme.color.muted, fontWeight: "600", marginBottom: theme.space.md },
   title: { ...typography.displayL, fontSize: 30, lineHeight: 36 },
   subtitle: { ...typography.body, marginTop: theme.space.sm },
@@ -194,6 +268,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    minHeight: 52,
     paddingVertical: theme.space.md,
     paddingHorizontal: theme.space.lg,
     borderWidth: 1,
@@ -202,8 +277,13 @@ const styles = StyleSheet.create({
     marginBottom: theme.space.sm,
   },
   optionSel: { borderColor: theme.color.brand, backgroundColor: theme.color.brandTertiary },
-  optionTxt: { fontSize: 15, color: theme.color.onSurface },
+  optionTxt: { fontSize: 15, color: theme.color.onSurface, flex: 1 },
   optionTxtSel: { color: theme.color.onBrandTertiary, fontWeight: "600" },
+  swatchGrid: { flexDirection: "row", flexWrap: "wrap", gap: theme.space.lg, marginTop: theme.space.xl, justifyContent: "center" },
+  swatchItem: { alignItems: "center", width: 88, gap: theme.space.sm },
+  swatch: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "transparent" },
+  swatchSel: { borderColor: theme.color.surfaceInverse },
+  swatchLabel: { fontSize: 13, color: theme.color.muted },
   footer: {
     flexDirection: "row",
     padding: theme.space.lg,

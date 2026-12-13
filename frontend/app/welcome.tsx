@@ -8,22 +8,24 @@ import Feather from "@react-native-vector-icons/feather";
 import { theme, typography } from "@/src/theme";
 
 const HERO =
-  "https://images.unsplash.com/photo-1599847987657-881f11b92a75?crop=entropy&cs=srgb&fm=jpg&q=85";
+  require("../assets/images/hero-welcome.jpg");
 
 export default function Landing() {
   const router = useRouter();
 
   return (
     <View style={styles.root} testID="landing-screen">
-      <Image source={HERO} style={StyleSheet.absoluteFill} contentFit="cover" />
-      <LinearGradient
-        colors={["rgba(46,44,43,0.15)", "rgba(46,44,43,0.85)"]}
-        locations={[0.35, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+      <View style={styles.heroWrap}>
+        <Image source={HERO} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="center" />
+        <LinearGradient
+          colors={["rgba(46,44,43,0)", "rgba(46,44,43,0.7)", theme.color.surfaceInverse]}
+          locations={[0.4, 0.72, 0.92]}
+          style={StyleSheet.absoluteFill}
+        />
+      </View>
       <SafeAreaView style={styles.overlay} edges={["top", "bottom"]}>
         <ScrollView contentContainerStyle={styles.scroll}>
-          <View style={{ flex: 1 }} />
+          <View style={styles.inner}>
           <Text style={styles.caption}>NIRA · SKINCARE</Text>
           <Text style={styles.title}>The regimen your skin has been asking for.</Text>
           <Text style={styles.subtitle}>
@@ -45,6 +47,7 @@ export default function Landing() {
           >
             <Text style={styles.secondaryBtnText}>Prefer a quiz? Skip scanning</Text>
           </Pressable>
+          </View>
         </ScrollView>
       </SafeAreaView>
     </View>
@@ -55,7 +58,9 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.surfaceInverse },
   loader: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: theme.color.surface },
   overlay: { flex: 1 },
-  scroll: { flexGrow: 1, paddingHorizontal: theme.space.xl, paddingBottom: theme.space.xl },
+  heroWrap: { position: "absolute", top: 0, left: 0, right: 0, height: "64%" },
+  scroll: { flexGrow: 1, paddingHorizontal: theme.space.xl, paddingBottom: theme.space.xl, justifyContent: "flex-end" },
+  inner: { width: "100%", maxWidth: 560, alignSelf: "center" },
   caption: { ...typography.caption, color: theme.color.brandTertiary, marginBottom: theme.space.md },
   title: {
     ...typography.displayXL,

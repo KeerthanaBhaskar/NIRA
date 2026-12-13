@@ -1,8 +1,9 @@
 export type Retailer = { name: string; url: string };
+export type ReviewSource = { source: string; label: string; url: string };
 export type SafetyFlags = {
-  pregnancy_safe: boolean;
-  fragrance_free: boolean;
-  alcohol_free: boolean;
+  pregnancy_safe: boolean | null;
+  fragrance_free: boolean | null;
+  alcohol_free: boolean | null;
 };
 
 export type Product = {
@@ -10,7 +11,7 @@ export type Product = {
   name: string;
   brand: string;
   step: string;
-  tier: "drugstore" | "mid" | "luxury";
+  tier: string;
   price: number;
   price_local?: number;
   currency?: string;
@@ -18,7 +19,13 @@ export type Product = {
   time_of_day: ("am" | "pm")[];
   suits: string[];
   targets: string[];
-  image: string;
+  image: string | null;
+  live?: boolean;
+  image_source?: string | null;
+  source_url?: string | null;
+  ingredients_source?: string | null;
+  price_estimated?: boolean;
+  review_sources?: ReviewSource[];
   why_it_fits: string;
   key_ingredients: string[];
   ingredients: string[];
@@ -36,6 +43,11 @@ export type Profile = {
   source: "scan" | "quiz";
   notes?: string | null;
   created_at?: string;
+  concern_zones?: string[];
+  avoid?: string[];
+  climate?: string | null;
+  routine_depth?: string;
+  avatar_tone?: string | null;
 };
 
 export type RoutineResponse = {
@@ -66,7 +78,31 @@ export const STEP_LABELS: Record<string, string> = {
   serum: "Serum",
   moisturizer: "Moisturizer",
   sunscreen: "Sunscreen",
+  trending: "Trending",
+  skin_tint: "Skin Tint",
+  tinted_spf: "Tinted SPF",
+  cheek: "Skincare Blush",
+  powder: "Skin Powder",
+  lip_treatment: "Tinted Lip Care",
 };
+
+export const ZONE_LABELS: Record<string, string> = {
+  forehead: "Forehead",
+  t_zone: "T-zone & nose",
+  cheeks: "Cheeks",
+  under_eyes: "Under-eyes",
+  around_mouth: "Around the mouth",
+  chin: "Chin & jaw",
+};
+
+export const SKIN_TONES: { key: string; label: string; color: string }[] = [
+  { key: "tone_1", label: "Fair", color: "#F6DCC8" },
+  { key: "tone_2", label: "Light", color: "#EBC4A4" },
+  { key: "tone_3", label: "Medium", color: "#D3A07A" },
+  { key: "tone_4", label: "Tan", color: "#B57D57" },
+  { key: "tone_5", label: "Deep", color: "#8A5A3C" },
+  { key: "tone_6", label: "Rich", color: "#5E3B27" },
+];
 
 export const CONCERN_LABELS: Record<string, string> = {
   acne: "Acne",

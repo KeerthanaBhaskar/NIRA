@@ -1,19 +1,20 @@
 """Weather-aware ritual tip via Open-Meteo (free, no key)."""
 from __future__ import annotations
 import logging
-import requests
+import httpx
 
 logger = logging.getLogger(__name__)
 OM_URL = "https://api.open-meteo.com/v1/forecast"
 
 
-def fetch_weather(lat: float, lon: float) -> dict | None:
+async def fetch_weather(lat: float, lon: float) -> dict | None:
     try:
-        r = requests.get(OM_URL, params={
-            "latitude": lat, "longitude": lon,
-            "current": "temperature_2m,relative_humidity_2m,uv_index",
-            "timezone": "auto",
-        }, timeout=6)
+        async with httpx.AsyncClient(timeout=6) as client:
+            r = await client.get(OM_URL, params={
+                "latitude": lat, "longitude": lon,
+                "current": "temperature_2m,relative_humidity_2m,uv_index",
+                "timezone": "auto",
+            })
         if r.status_code != 200:
             return None
         data = r.json().get("current") or {}
