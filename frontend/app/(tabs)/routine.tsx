@@ -241,7 +241,7 @@ export default function RoutineScreen() {
               index={idx}
               swapped={!!overrides[mode][p.step]}
               onSwap={() => openSwap(mode, p)}
-              onView={() => router.push(`/product/${p.id}`)}
+              onView={() => router.push(p.owned ? "/shelf" : `/product/${p.id}`)}
             />
           ))
         )}
@@ -332,6 +332,18 @@ function RoutineCard({
       <View style={styles.cardTop}>
         <Text style={styles.cardStepNum}>{String(index + 1).padStart(2, "0")}</Text>
         <Text style={styles.cardStepLabel}>{STEP_LABELS[product.step] || product.step}</Text>
+        {product.owned && (
+          <View style={styles.swappedBadge} testID={`routine-owned-${index}`}>
+            <Feather name="archive" size={9} color={theme.color.onBrandTertiary} />
+            <Text style={styles.swappedBadgeTxt}>You own this</Text>
+          </View>
+        )}
+        {!product.owned && !!product.replaces && (
+          <View style={styles.swappedBadge}>
+            <Feather name="repeat" size={9} color={theme.color.onBrandTertiary} />
+            <Text style={styles.swappedBadgeTxt}>Better fit</Text>
+          </View>
+        )}
         {swapped && (
           <View style={styles.swappedBadge}>
             <Feather name="refresh-cw" size={9} color={theme.color.onBrandTertiary} />
@@ -343,7 +355,10 @@ function RoutineCard({
         <MoodImage step={product.step} productId={product.id} style={styles.cardImg} />
         <View style={{ flex: 1 }}>
           <Text style={styles.cardName}>{product.name}</Text>
-          <Text style={styles.cardBrand}>{product.brand} · {formatPrice(product)}</Text>
+          <Text style={styles.cardBrand}>{product.brand}{product.owned ? " · already on your shelf" : ` · ${formatPrice(product)}`}</Text>
+          {!!product.replaces && (
+            <Text style={styles.cardReplaces} testID={`routine-replaces-${index}`}>Instead of your {product.replaces}: {product.swap_reason}</Text>
+          )}
           <View style={styles.ingRow}>
             {product.key_ingredients.slice(0, 3).map((ing) => (
               <View key={ing} style={styles.ingChip}>
@@ -379,6 +394,7 @@ function RoutineCard({
 }
 
 const styles = StyleSheet.create({
+  cardReplaces: { fontSize: 12, lineHeight: 17, color: theme.color.onSurfaceSecondary, marginTop: 4 },
   root: { flex: 1, backgroundColor: theme.color.surface },
   header: {
     paddingHorizontal: theme.space.lg,

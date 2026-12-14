@@ -11,7 +11,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.emergent.facecareai.o9ign4",
       "infoPlist": {
-        "NSCameraUsageDescription": "Analyze your skin for tailored skincare"
+        "NSCameraUsageDescription": "Analyze your skin for tailored skincare",
+        "NSPhotoLibraryUsageDescription": "Add photos of products you already use"
       }
     },
     "android": {
@@ -65,7 +66,14 @@
       "expo-secure-store",
       "expo-status-bar",
       "expo-web-browser",
-      "@react-native-vector-icons/feather"
+      "@react-native-vector-icons/feather",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Add photos of products you already use",
+          "cameraPermission": "Analyze your skin for tailored skincare"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

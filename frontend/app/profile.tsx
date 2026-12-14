@@ -10,6 +10,9 @@ import { storage } from "@/src/storage";
 import type { Profile } from "@/src/types";
 import { CONCERN_LABELS, SKIN_TONES } from "@/src/types";
 import FaceMap, { zonesFor } from "@/src/components/FaceMap";
+import FacePhotoMap, { FindingList } from "@/src/components/FacePhotoMap";
+import DepthPicker from "@/src/components/DepthPicker";
+import { clearFacePhoto, loadFacePhoto, type ShrunkPhoto } from "@/src/face-photo";
 import { fetchRegions, loadRegion, type Region } from "@/src/region-store";
 
 const CONCERN_NOTES: Record<string, string> = {
@@ -56,6 +59,17 @@ export default function ProfileScreen() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
+  const [photo, setPhoto] = useState<ShrunkPhoto | null>(null);
+  useFocusEffect(useCallback(() => { loadFacePhoto().then(setPhoto); }, []));
+
+  const setDepth = async (depth: string) => {
+    if (!profile) return;
+    setProfile({ ...profile, routine_depth: depth });
+    try {
+      await api(`/profile/${deviceId}/prefs`, { method: "PATCH", body: JSON.stringify({ routine_depth: depth }) });
+    } catch {}
+  };
+
   const setTone = async (tone: string) => {
     if (!profile) return;
     setProfile({ ...profile, avatar_tone: tone });
@@ -77,6 +91,7 @@ export default function ProfileScreen() {
             await storage.removeItem("aura_completed_today");
             await storage.removeItem("aura_budget");
             await storage.removeItem("aura_device_id");
+            await clearFacePhoto();
             router.replace("/welcome");
           },
         },
@@ -95,6 +110,13 @@ export default function ProfileScreen() {
 
         {profile ? (
           <>
+            {profile.source === "scan" && photo ? (
+              <>
+                <FacePhotoMap photo={photo} findings={profile.findings || []} />
+                {(profile.findings || []).length > 0 && <FindingList findings={profile.findings || []} />}
+              </>
+            ) : (
+            <>
             <FaceMap tone={profile.avatar_tone} zones={zonesFor(profile.concern_zones, profile.concerns || [])} />
             <View style={styles.toneRow}>
               {SKIN_TONES.map((t) => (
@@ -108,6 +130,16 @@ export default function ProfileScreen() {
                 />
               ))}
             </View>
+            </>
+            )}
+
+            <Text style={[styles.cardLabel, { marginTop: theme.space.lg }]}>ROUTINE LENGTH</Text>
+            <DepthPicker value={profile.routine_depth || "full"} onChange={setDepth} />
+            <Pressable testID="profile-shelf-link" onPress={() => router.push("/shelf")} style={styles.shelfLink}>
+              <Feather name="archive" size={16} color={theme.color.brand} />
+              <Text style={styles.shelfLinkTxt}>My shelf — products I already use</Text>
+              <Feather name="chevron-right" size={16} color={theme.color.muted} />
+            </Pressable>
 
             {(profile.concerns || []).length > 0 && (
               <View style={styles.card}>
@@ -235,6 +267,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.surface },
   scroll: { paddingHorizontal: theme.space.lg, paddingTop: theme.space.sm, paddingBottom: theme.space.xxxl, width: "100%", maxWidth: 640, alignSelf: "center" },
   backBtn: { width: 44, height: 44, justifyContent: "center", marginBottom: theme.space.xs },
+  shelfLink: { flexDirection: "row", alignItems: "center", gap: theme.space.sm, minHeight: 52, borderBottomWidth: 1, borderBottomColor: theme.color.divider, marginTop: theme.space.sm },
+  shelfLinkTxt: { flex: 1, fontSize: 15, color: theme.color.onSurface },
   toneRow: { flexDirection: "row", justifyContent: "center", gap: theme.space.md, marginBottom: theme.space.md },
   toneSwatch: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: "transparent" },
   toneSel: { borderColor: theme.color.surfaceInverse, transform: [{ scale: 1.15 }] },

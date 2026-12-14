@@ -25,6 +25,11 @@ export type Product = {
   source_url?: string | null;
   ingredients_source?: string | null;
   price_estimated?: boolean;
+  owned?: boolean;
+  shelf_id?: string;
+  replaces?: string;
+  swap_reason?: string;
+  fills_gap?: boolean;
   review_sources?: ReviewSource[];
   why_it_fits: string;
   key_ingredients: string[];
@@ -48,6 +53,7 @@ export type Profile = {
   climate?: string | null;
   routine_depth?: string;
   avatar_tone?: string | null;
+  findings?: { concern: string; zone: string; severity: string; x: number; y: number; r: number; note: string }[];
 };
 
 export type RoutineResponse = {
@@ -78,6 +84,8 @@ export const STEP_LABELS: Record<string, string> = {
   serum: "Serum",
   moisturizer: "Moisturizer",
   sunscreen: "Sunscreen",
+  treatment: "Treatment",
+  eye: "Eye care",
   trending: "Trending",
   skin_tint: "Skin Tint",
   tinted_spf: "Tinted SPF",

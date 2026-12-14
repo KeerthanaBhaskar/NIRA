@@ -226,25 +226,34 @@ export default function Home() {
                 key={p.id}
                 testID={`home-step-${idx}`}
                 onPress={() => toggleComplete(p.id)}
-                onLongPress={() => router.push(`/product/${p.id}`)}
+                onLongPress={() => router.push(p.owned ? "/shelf" : `/product/${p.id}`)}
                 style={[styles.stepRow, done && styles.stepRowDone]}
               >
                 <View style={styles.stepIdx}>
                   <Text style={styles.stepIdxTxt}>{String(idx + 1).padStart(2, "0")}</Text>
                 </View>
-                <Pressable testID={`home-step-open-${idx}`} onPress={() => router.push(`/product/${p.id}`)}>
+                <Pressable testID={`home-step-open-${idx}`} onPress={() => router.push(p.owned ? "/shelf" : `/product/${p.id}`)}>
                   <MoodImage step={p.step} productId={p.id} style={styles.stepImg} />
                 </Pressable>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.stepStep}>{STEP_LABELS[p.step] || p.step}</Text>
                   <Text style={styles.stepName} numberOfLines={1}>{p.name}</Text>
-                  <Text style={styles.stepBrand}>{p.brand}</Text>
+                  <Text style={styles.stepBrand}>{p.brand}{p.owned ? " · yours" : p.replaces ? " · better fit" : ""}</Text>
                 </View>
                 <Feather name={done ? "check-circle" : "circle"} size={22} color={done ? theme.color.success : theme.color.muted} />
               </Pressable>
             );
           })
         )}
+
+        <Pressable testID="home-shelf-card" onPress={() => router.push("/shelf")} style={styles.shelfCard}>
+          <Feather name="archive" size={18} color={theme.color.brand} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.shelfTitle}>Using products already?</Text>
+            <Text style={styles.shelfBody}>Add them and NIRA builds your routine around what you own.</Text>
+          </View>
+          <Feather name="chevron-right" size={18} color={theme.color.muted} />
+        </Pressable>
 
         {trending && trending.products.length > 0 && (
           <View style={styles.trendingBlock} testID="home-trending">
@@ -298,6 +307,9 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
+  shelfCard: { flexDirection: "row", alignItems: "center", gap: theme.space.md, padding: theme.space.md, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.borderStrong, marginTop: theme.space.lg, minHeight: 64 },
+  shelfTitle: { fontSize: 15, fontWeight: "600", color: theme.color.onSurface },
+  shelfBody: { fontSize: 13, color: theme.color.onSurfaceSecondary, marginTop: 2 },
   root: { flex: 1, backgroundColor: theme.color.surface },
   loader: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: theme.color.surface },
   scroll: { paddingHorizontal: theme.space.lg, paddingTop: theme.space.md, paddingBottom: theme.space.xxxl + theme.space.xl, width: "100%", maxWidth: 720, alignSelf: "center" },

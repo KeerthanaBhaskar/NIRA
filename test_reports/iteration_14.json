@@ -1,0 +1,47 @@
+{
+  "summary": "Tested the iteration-14 features: AI scan findings, routine depth (3/4/5), the /scan-results screen, the scan-photo face map on Profile, My Shelf (search, typed add, keep/swap verdicts, alternatives, remove) and how shelf items merge into the routine on Home and the Routine tab. Also ran regression on tabs, Beauty, Ask NIRA and the iter13/live-catalog suites. Backend: 8/8 new tests pass and 43/43 regression tests pass. Frontend: every requested flow works with no page errors. No blocking bugs. A few minor UX and edge-case issues are listed below.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/shelf + _best_alternative", "issue": "When an 'eye' product gets verdict 'swap', there is never an alternative, because 'eye' is not a catalog routine step. The item is silently dropped from the routine and nothing replaces it. On the shelf it shows SWAP SUGGESTED with no 'Try instead' card. Seen in a test: 'CeraVe Eye Repair Cream' was swapped for an oily skin profile and alternative was None."},
+      {"endpoint": "POST /api/quiz", "issue": "The quiz uses $set and does not clear old scan 'findings'. A user who scanned and then took the quiz keeps stale findings in the DB. This is harmless today because Profile checks source==='scan', but the data is stale."},
+      {"endpoint": "GET /api/products/{own-...}/alternatives", "issue": "Owned items (id own-*) return an empty list. However, the Routine 'Swap' sheet for an owned cleanser still lists the user's own CeraVe Hydrating Facial Cleanser as an option (it uses a different lookup). Minor: the owned product appears as its own alternative."},
+      {"endpoint": "POST /api/shelf (LLM verdicts)", "issue": "Verdicts vary between runs. CeraVe Hydrating Cleanser got 'swap' for an oily/acne/high-sensitivity profile and 'keep' for a combination/acne profile. Both are reasonable, but there is no determinism (temperature) control."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Shelf item title", "issue": "Typed items with an empty brand render with a leading space (' TEST_Rich Perfumed...'), because brand + ' ' + name is not trimmed.", "testID": "shelf-item-N", "priority": "low"},
+      {"component": "Profile reset", "issue": "profile-reset removes aura_device_id but NOT 'nira_face_photo'. The face photo stays on the device after the user resets their profile, which is a privacy issue. Call clearFacePhoto() in reset. Reference: /app/frontend/app/profile.tsx:91-94", "testID": "profile-reset", "priority": "medium"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/shelf", "issues": ["shelf-remove-N trash icon is 16x17px. With hitSlop 10 it is about 36px, still under the 44px minimum.", "Remove deletes instantly with no confirm or undo.", "On web, shelf-add-camera and shelf-add-library do nothing visible (no crash, no feedback)."]},
+      {"screen": "/scan-results", "issues": ["A portrait photo (about 320x480) fills the whole first screen at 375x667, so the findings list and depth picker are below the fold. Consider a smaller maxWidth (around 260)."]},
+      {"screen": "Home", "issues": ["The home-shelf-card copy ('Using products already?') does not change once the shelf has items. Consider showing the item count."]},
+      {"screen": "DepthPicker", "issues": ["depth-N options have no accessibilityState={{selected}}. The selection is shown only by background colour."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter14_scan_shelf_depth.py", "/app/test_reports/pytest/pytest_iter14.xml", "/app/test_reports/seed_face_photo.json"],
+  "action_items": [
+    "In the profile.tsx reset handler, also call clearFacePhoto() (privacy).",
+    "Handle the eye-product swap: either add eye products to the catalog / _pool, or keep the owned eye item (or say clearly that no alternative exists) instead of silently dropping it from the routine.",
+    "Trim the brand/name join for shelf items with no brand.",
+    "Enlarge the shelf-remove touch target to at least 44px (padding or hitSlop 14). Optionally add confirm/undo.",
+    "Optional: unset 'findings' on quiz submit. Exclude the owned product from its own swap list."
+  ],
+  "critical_code_review_comments": [
+    "_merge_shelf correctly orders steps via SHELF_STEPS and inserts an owned 'eye' step. A kept item replaces the catalog slot. A swapped item uses the alternative with replaces and swap_reason.",
+    "shelf.tsx load() swallows errors silently (catch {}), so there is no error state when the shelf list fails to load.",
+    "POST /api/scan has no _rate_ok limit, while the shelf endpoints do.",
+    "uvicorn WatchFiles reloads the backend whenever files in /app/backend/tests change. Tests may hit a reloading server."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter14_scan_shelf_depth.py (new)", "/app/test_reports/seed_face_photo.json (new; it was missing, generated from /tmp/face.jpg at 360x539)"],
+  "success_rate": {"backend": "100% (8/8 new, 43/43 regression)", "frontend": "100% of requested flows (minor UX issues only)"},
+  "seed_data_creation": "The t-scan-1 profile had findings=[] (the 2 seeded findings were missing). I set 2 findings (oiliness t_zone, redness cheeks), concerns and skin_type=combination directly in Mongo. t-scan-1 routine_depth is now 'full'. t-dev-1 routine_depth was restored to 'minimal'. All 3 t-dev-1 shelf items were removed. TEST_* devices created by pytest were deleted.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Env key is EXPO_PUBLIC_BACKEND_URL. For the scan face map, set localStorage nira_face_photo = contents of /app/test_reports/seed_face_photo.json and aura_device_id=t-scan-1. Use /tmp/face.jpg for real scans: the suggested photo-1616394584738 is a face covered in a mask and returns no findings. pytest.ini uses xdist; use -n 0 -s to see prints. Each shelf add makes about 1s of Gemini calls.",
+  "rca_of_issue": ""
+}

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { View, Text, StyleSheet, Pressable, ActivityIndicator, Dimensions } from "react-native";
+import { View, Text, StyleSheet, Pressable, ActivityIndicator, Dimensions, Linking } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -7,6 +7,7 @@ import Feather from "@react-native-vector-icons/feather";
 
 import { theme, typography } from "@/src/theme";
 import { api, getDeviceId } from "@/src/api";
+import { saveFacePhoto, shrinkPhoto } from "@/src/face-photo";
 
 const { width } = Dimensions.get("window");
 
@@ -22,18 +23,17 @@ export default function Scan() {
     setAnalyzing(true);
     setError(null);
     try {
-      const photo = await cameraRef.current.takePictureAsync({
-        base64: true,
-        quality: 0.6,
-        skipProcessing: true,
-      });
-      if (!photo?.base64) throw new Error("No photo");
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.8 });
+      if (!photo?.uri) throw new Error("No photo");
+      const small = await shrinkPhoto(photo.uri, 720);
       const id = await getDeviceId();
       await api(`/scan`, {
         method: "POST",
-        body: JSON.stringify({ device_id: id, image_base64: photo.base64 }),
+        body: JSON.stringify({ device_id: id, image_base64: small.base64 }),
       });
-      router.replace("/(tabs)");
+      // The photo is kept only on this phone, for the face map.
+      await saveFacePhoto(small);
+      router.replace("/scan-results");
     } catch (e: any) {
       setError(e.message || "Scan failed. Try the quiz instead.");
     } finally {
@@ -55,12 +55,18 @@ export default function Scan() {
         <Feather name="camera-off" size={36} color={theme.color.muted} />
         <Text style={styles.permTitle}>Camera access needed</Text>
         <Text style={styles.permBody}>
-          We only use your camera on this screen to analyze your skin. Photos are sent securely and are not stored on
-          our servers.
+          We only use your camera on this screen to analyze your skin. Your photo is analyzed securely, then kept only
+          on this phone so we can circle what we found.
         </Text>
-        <Pressable testID="scan-request-perm" style={styles.primaryBtn} onPress={requestPermission}>
-          <Text style={styles.primaryBtnTxt}>Allow Camera</Text>
-        </Pressable>
+        {permission.canAskAgain ? (
+          <Pressable testID="scan-request-perm" style={styles.primaryBtn} onPress={requestPermission}>
+            <Text style={styles.primaryBtnTxt}>Allow Camera</Text>
+          </Pressable>
+        ) : (
+          <Pressable testID="scan-open-settings" style={styles.primaryBtn} onPress={() => Linking.openSettings()}>
+            <Text style={styles.primaryBtnTxt}>Open Settings</Text>
+          </Pressable>
+        )}
         <Pressable testID="scan-fallback-quiz" style={styles.linkBtn} onPress={() => router.replace("/quiz")}>
           <Text style={styles.linkTxt}>Prefer the quiz instead?</Text>
         </Pressable>
