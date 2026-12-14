@@ -61,3 +61,10 @@ Editorial LIGHT — warm clay neutrals (`#FAF9F5` surface, `#C58C73` brand), ser
 - Profile: scan users see their own photo with circles; quiz users keep the drawn avatar. Routine length picker + My Shelf link on Profile.
 - My Shelf (/shelf): add owned products by photo (POST /api/shelf/identify, Gemini vision) or search/typed (GET /api/shelf/search). POST /api/shelf → AI verdict keep/swap + reason + alternative. DELETE /api/shelf/{device}/{id}. Rate-limited 30/hr each (ai_usage collection).
 - Routine merges shelf: kept items replace catalog pick (owned, price 0, "You own this"), swap items replaced by alternative ("Better fit", replaces, swap_reason), extra steps (eye, treatment) inserted; remaining catalog picks flagged fills_gap.
+
+## Dec 2026 — Trending heading, type-ahead, whole-shelf photo, single Ask NIRA
+- Home trending label "TRENDING <REGION> · WEEK OF <Mon>" + "What's popular" (computed client-side).
+- GET /api/shelf/suggest (catalog + OBF; ai=true → Gemini, cached in `suggest_cache`, cache checked before rate limit). Debounced 250ms / 800ms in shelf.tsx; stale AI rows dropped per term.
+- POST /api/shelf/identify-many → up to 12 products → checklist → sequential POST /api/shelf.
+- AskNira pop-up removed; src/coach-store.ts holds one session conversation; product page startCoachAbout() + navigate to /(tabs)/coach.
+- Phase 2/3 backlog: AM/PM from label, ingredient clash check, past searches, barcode scan, refill reminders.

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, Pressable, TextInput, ActivityIndicator, Linking, Platform,
 } from "react-native";
@@ -19,6 +19,8 @@ type ShelfItem = {
   time_of_day: string[]; key_ingredients: string[]; alternative: Product | null;
 };
 type Draft = { brand: string; name: string; step: string; catalog_id?: string; source: "typed" | "photo" };
+type Suggestion = { brand: string; name: string; step: string; catalog_id?: string; source: "nira" | "live" | "ai" };
+type Found = { brand: string; name: string; step: string; checked: boolean; status?: "adding" | "done" | "failed" };
 const STEPS = ["cleanser", "toner", "serum", "treatment", "eye", "moisturizer", "sunscreen"];
 const STEP_NAMES: Record<string, string> = { ...STEP_LABELS, treatment: "Treatment", eye: "Eye care" };
 
@@ -28,7 +30,12 @@ export default function Shelf() {
   const [items, setItems] = useState<ShelfItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Draft[]>([]);
+  const [results, setResults] = useState<Suggestion[]>([]);
+  const [suggesting, setSuggesting] = useState(false);
+  const [found, setFound] = useState<Found[] | null>(null);
+  const fastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const aiTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,38 +52,121 @@ export default function Shelf() {
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const search = async (q: string) => {
-    setQuery(q);
-    if (q.trim().length < 2) return setResults([]);
-    const region = await loadRegion();
-    try {
-      const r = await api<{ results: { catalog_id: string; brand: string; name: string; step: string }[] }>(
-        `/shelf/search?q=${encodeURIComponent(q.trim())}&region=${region}`,
-      );
-      setResults(r.results.map((x) => ({ ...x, source: "typed" as const })));
-    } catch {}
+  const merge = (base: Suggestion[], extra: Suggestion[]) => {
+    const key = (s: Suggestion) => `${s.brand}${s.name}`.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const seen = new Set(base.map(key));
+    return [...base, ...extra.filter((s) => !seen.has(key(s)))].slice(0, 10);
   };
 
-  const fromPhoto = async (mode: "camera" | "library") => {
-    setError(null);
+  // Type-ahead: NIRA + live database after a short pause, AI only once typing settles.
+  const search = (q: string) => {
+    setQuery(q);
+    latest.current = q.trim();
+    if (fastTimer.current) clearTimeout(fastTimer.current);
+    if (aiTimer.current) clearTimeout(aiTimer.current);
+    if (q.trim().length < 2) {
+      setResults([]);
+      setSuggesting(false);
+      return;
+    }
+    setSuggesting(true);
+    const term = q.trim();
+    // Drop AI rows that belonged to an earlier search term.
+    setResults((prev) => prev.filter((p) => p.source !== "ai"));
+    fastTimer.current = setTimeout(async () => {
+      const region = await loadRegion();
+      try {
+        const r = await api<{ results: Suggestion[] }>(`/shelf/suggest?q=${encodeURIComponent(term)}&region=${region}`);
+        if (latest.current === term) setResults((prev) => merge(r.results, prev.filter((p) => p.source === "ai" && (p as any).term === term)));
+      } catch {}
+    }, 250);
+    aiTimer.current = setTimeout(async () => {
+      const id = await getDeviceId();
+      try {
+        const r = await api<{ results: Suggestion[] }>(`/shelf/suggest?q=${encodeURIComponent(term)}&ai=true&device_id=${id}`);
+        if (latest.current === term) setResults((prev) => merge(prev.filter((p) => p.source !== "ai"), r.results.map((x) => ({ ...x, term }))));
+      } catch {}
+      if (latest.current === term) setSuggesting(false);
+    }, 800);
+  };
+
+  const pickPhoto = async (mode: "camera" | "library") => {
     const perm = mode === "camera" ? await ImagePicker.getCameraPermissionsAsync() : await ImagePicker.getMediaLibraryPermissionsAsync();
     let granted = perm.granted;
     if (!granted) {
-      if (!perm.canAskAgain) return setPermBlocked(true);
+      if (!perm.canAskAgain) { setPermBlocked(true); return null; }
       const req = mode === "camera" ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
       granted = req.granted;
       if (!granted) {
         if (!req.canAskAgain) setPermBlocked(true);
-        return setError("No problem — you can type the product name instead.");
+        setError("No problem — you can type the product name instead.");
+        return null;
       }
     }
     const res = mode === "camera"
-      ? await ImagePicker.launchCameraAsync({ quality: 0.7 })
-      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7 });
-    if (res.canceled || !res.assets?.[0]) return;
+      ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
+      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+    return res.canceled || !res.assets?.[0] ? null : res.assets[0].uri;
+  };
+
+  const wholeShelf = async (mode: "camera" | "library") => {
+    setError(null);
+    const uri = await pickPhoto(mode);
+    if (!uri) return;
     setBusy("reading");
     try {
-      const small = await shrinkPhoto(res.assets[0].uri, 640);
+      const small = await shrinkPhoto(uri, 1280);
+      const id = await getDeviceId();
+      const r = await api<{ products: { brand: string; name: string; step: string }[] }>("/shelf/identify-many", {
+        method: "POST", body: JSON.stringify({ device_id: id, image_base64: small.base64 }),
+      });
+      if (!r.products.length) setError("We couldn't read any labels. Try a closer, clearer photo — or type the names.");
+      else setFound(r.products.map((p) => ({ ...p, checked: true })));
+    } catch (e: any) {
+      setError(/429|Too many/.test(String(e?.message)) ? "Too many photos this hour — type the names instead." : "Couldn't read the photo. Try again or type the names.");
+    }
+    setBusy(null);
+  };
+
+  const addSelected = async () => {
+    if (!found) return;
+    const id = await getDeviceId();
+    const region = await loadRegion();
+    setBusy("bulk");
+    setError(null);
+    const list = [...found];
+    for (let i = 0; i < list.length; i++) {
+      if (!list[i].checked || !list[i].name.trim() || list[i].status === "done") continue;
+      list[i] = { ...list[i], status: "adding" };
+      setFound([...list]);
+      try {
+        await api(`/shelf?region=${region}`, {
+          method: "POST",
+          body: JSON.stringify({ device_id: id, brand: list[i].brand, name: list[i].name, step: list[i].step, source: "photo" }),
+        });
+        list[i] = { ...list[i], status: "done" };
+      } catch (e: any) {
+        list[i] = { ...list[i], status: "failed" };
+        if (/429|a lot this hour|full/.test(String(e?.message))) {
+          setError("You've hit the hourly limit or a full shelf — the rest weren't added. Try again later.");
+          setFound([...list]);
+          break;
+        }
+      }
+      setFound([...list]);
+      await load();
+    }
+    setBusy(null);
+    if (list.every((f) => !f.checked || f.status === "done")) setFound(null);
+  };
+
+  const fromPhoto = async (mode: "camera" | "library") => {
+    setError(null);
+    const uri = await pickPhoto(mode);
+    if (!uri) return;
+    setBusy("reading");
+    try {
+      const small = await shrinkPhoto(uri, 640);
       const id = await getDeviceId();
       const r = await api<{ found: boolean; brand: string; name: string; step: string }>("/shelf/identify", {
         method: "POST", body: JSON.stringify({ device_id: id, image_base64: small.base64 }),
@@ -130,8 +220,18 @@ export default function Shelf() {
         <Text style={styles.title}>What you already use.</Text>
         <Text style={styles.sub}>We keep what suits you, suggest a swap only where something doesn&apos;t, and fill missing steps.</Text>
 
-        {!draft && (
+        {!draft && !found && (
           <>
+            <Pressable testID="shelf-whole-camera" onPress={() => wholeShelf("camera")} style={styles.wholeBtn} disabled={!!busy}>
+              <Feather name="grid" size={18} color={theme.color.onSurfaceInverse} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.wholeTitle}>Photograph my whole shelf</Text>
+                <Text style={styles.wholeSub}>One photo, up to 12 products</Text>
+              </View>
+              <Pressable testID="shelf-whole-library" onPress={() => wholeShelf("library")} hitSlop={8} style={styles.wholeAlt} disabled={!!busy}>
+                <Text style={styles.wholeAltTxt}>From photos</Text>
+              </Pressable>
+            </Pressable>
             <View style={styles.addRow}>
               <Pressable testID="shelf-add-camera" onPress={() => fromPhoto("camera")} style={styles.addBtn} disabled={!!busy}>
                 <Feather name="camera" size={18} color={theme.color.onSurface} />
@@ -159,12 +259,28 @@ export default function Shelf() {
                 returnKeyType="done"
               />
             </View>
-            {results.map((r, i) => (
-              <Pressable key={r.catalog_id} testID={`shelf-result-${i}`} onPress={() => setDraft(r)} style={styles.result}>
-                <Text style={styles.resultName}>{r.brand} {r.name}</Text>
-                <Text style={styles.resultStep}>{STEP_NAMES[r.step] || r.step}</Text>
-              </Pressable>
-            ))}
+            {(results.length > 0 || suggesting) && query.trim().length >= 2 && (
+              <View style={styles.dropdown} testID="shelf-suggestions">
+                {results.map((r, i) => (
+                  <Pressable
+                    key={`${r.brand}-${r.name}-${i}`}
+                    testID={`shelf-result-${i}`}
+                    onPress={() => setDraft({ brand: r.brand, name: r.name, step: r.step, catalog_id: r.catalog_id, source: "typed" })}
+                    style={styles.result}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.resultBrand}>{r.brand}</Text>
+                      <Text style={styles.resultName} numberOfLines={1}>{r.name}</Text>
+                    </View>
+                    <View style={{ alignItems: "flex-end", gap: 2 }}>
+                      <Text style={styles.resultStep}>{STEP_NAMES[r.step] || r.step}</Text>
+                      {r.source === "ai" && <Text style={styles.aiTag} testID={`shelf-result-ai-${i}`}>suggested</Text>}
+                    </View>
+                  </Pressable>
+                ))}
+                {suggesting && <ActivityIndicator style={{ padding: theme.space.sm }} color={theme.color.brand} testID="shelf-suggest-loading" />}
+              </View>
+            )}
             {query.trim().length >= 2 && (
               <Pressable
                 testID="shelf-add-typed"
@@ -176,6 +292,52 @@ export default function Shelf() {
               </Pressable>
             )}
           </>
+        )}
+
+        {found && (
+          <View style={styles.draft} testID="shelf-found">
+            <Text style={styles.section}>WE FOUND {found.length} PRODUCT{found.length === 1 ? "" : "S"}</Text>
+            <Text style={styles.sub}>Untick anything wrong, fix names or steps, then add.</Text>
+            {found.map((f, i) => (
+              <View key={i} style={styles.foundRow} testID={`shelf-found-${i}`}>
+                <Pressable
+                  testID={`shelf-found-check-${i}`}
+                  onPress={() => setFound(found.map((x, j) => (j === i ? { ...x, checked: !x.checked } : x)))}
+                  style={styles.checkBox}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: f.checked }}
+                  disabled={f.status === "done"}
+                >
+                  <Feather name={f.status === "done" ? "check-circle" : f.checked ? "check-square" : "square"} size={22}
+                    color={f.status === "done" ? theme.color.success : f.checked ? theme.color.brand : theme.color.muted} />
+                </Pressable>
+                <View style={{ flex: 1, gap: 6 }}>
+                  <TextInput testID={`shelf-found-name-${i}`} style={styles.fieldSm} value={[f.brand, f.name].filter(Boolean).join(" ")}
+                    editable={f.status !== "done"}
+                    onChangeText={(t) => setFound(found.map((x, j) => (j === i ? { ...x, brand: "", name: t } : x)))} />
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    {STEPS.map((s) => (
+                      <Pressable key={s} testID={`shelf-found-step-${i}-${s}`} onPress={() => setFound(found.map((x, j) => (j === i ? { ...x, step: s } : x)))}
+                        style={[styles.stepChipSm, f.step === s && styles.stepChipSel]} disabled={f.status === "done"}>
+                        <Text style={[styles.stepTxt, f.step === s && styles.stepTxtSel]}>{STEP_NAMES[s]}</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                  {f.status === "adding" && <Text style={styles.sub}>Checking fit…</Text>}
+                  {f.status === "failed" && <Text style={styles.error}>Couldn&apos;t add this one.</Text>}
+                </View>
+              </View>
+            ))}
+            <View style={styles.addRow}>
+              <Pressable testID="shelf-found-cancel" onPress={() => setFound(null)} style={styles.addBtn} disabled={busy === "bulk"}>
+                <Text style={styles.addTxt}>Cancel</Text>
+              </Pressable>
+              <Pressable testID="shelf-found-add" onPress={addSelected} disabled={busy === "bulk" || !found.some((f) => f.checked && f.status !== "done")}
+                style={[styles.saveBtn, !found.some((f) => f.checked && f.status !== "done") && { opacity: 0.4 }]}>
+                {busy === "bulk" ? <ActivityIndicator color={theme.color.onSurfaceInverse} /> : <Text style={styles.saveTxt}>Add selected ({found.filter((f) => f.checked && f.status !== "done").length})</Text>}
+              </Pressable>
+            </View>
+          </View>
         )}
 
         {busy === "reading" && (
@@ -273,8 +435,20 @@ const styles = StyleSheet.create({
   settingsTxt: { fontSize: 13, color: theme.color.brand, textDecorationLine: "underline" },
   searchBox: { flexDirection: "row", alignItems: "center", gap: theme.space.sm, borderWidth: 1, borderColor: theme.color.border, borderRadius: theme.radius.pill, paddingHorizontal: theme.space.md, minHeight: 48 },
   searchInput: { flex: 1, fontSize: 15, color: theme.color.onSurface, minHeight: 44, ...Platform.select({ web: { outlineStyle: "none" } as any, default: {} }) },
-  result: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 48, paddingHorizontal: theme.space.md, borderBottomWidth: 1, borderBottomColor: theme.color.divider },
-  resultName: { fontSize: 14, color: theme.color.onSurface, flex: 1 },
+  result: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: theme.space.sm, minHeight: 52, paddingHorizontal: theme.space.md, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: theme.color.divider },
+  resultName: { fontSize: 14, color: theme.color.onSurface },
+  resultBrand: { fontSize: 11, color: theme.color.muted, fontWeight: "600" },
+  aiTag: { fontSize: 9, letterSpacing: 1, color: theme.color.brand, textTransform: "uppercase", fontWeight: "700" },
+  dropdown: { borderWidth: 1, borderColor: theme.color.border, borderRadius: theme.radius.md, marginTop: -6, backgroundColor: theme.color.surface, overflow: "hidden" },
+  wholeBtn: { flexDirection: "row", alignItems: "center", gap: theme.space.md, minHeight: 64, paddingHorizontal: theme.space.md, borderRadius: theme.radius.md, backgroundColor: theme.color.surfaceInverse },
+  wholeTitle: { color: theme.color.onSurfaceInverse, fontSize: 15, fontWeight: "600" },
+  wholeSub: { color: theme.color.onSurfaceInverse, opacity: 0.7, fontSize: 12, marginTop: 2 },
+  wholeAlt: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
+  wholeAltTxt: { color: theme.color.onSurfaceInverse, fontSize: 12, textDecorationLine: "underline" },
+  foundRow: { flexDirection: "row", gap: theme.space.sm, paddingVertical: theme.space.sm, borderBottomWidth: 1, borderBottomColor: theme.color.divider },
+  checkBox: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  fieldSm: { minHeight: 44, borderWidth: 1, borderColor: theme.color.border, borderRadius: theme.radius.md, paddingHorizontal: theme.space.md, fontSize: 14, color: theme.color.onSurface, backgroundColor: theme.color.surface },
+  stepChipSm: { minHeight: 36, paddingHorizontal: 12, borderRadius: theme.radius.pill, borderWidth: 1, borderColor: theme.color.borderStrong, justifyContent: "center", backgroundColor: theme.color.surface },
   resultStep: { fontSize: 11, color: theme.color.muted, textTransform: "uppercase", letterSpacing: 1 },
   busy: { flexDirection: "row", gap: theme.space.sm, alignItems: "center" },
   draft: { gap: theme.space.sm, padding: theme.space.md, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.color.border, backgroundColor: theme.color.surfaceSecondary },

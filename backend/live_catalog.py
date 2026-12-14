@@ -179,3 +179,21 @@ async def fetch_obf_product(code: str) -> Optional[dict]:
     rec = _record(row)
     rec["brand"] = (row.get("brands") or "").split(",")[0].strip()
     return rec
+
+
+async def search_obf(q: str, limit: int = 8) -> list[dict]:
+    """Free-text product lookup for type-ahead. Returns [{brand, name}]."""
+    async with httpx.AsyncClient(headers=HEADERS, timeout=6) as client:
+        rows = await _query(client, q, 20)
+    out = []
+    for r in rows or []:
+        name = (r.get("product_name") or "").strip()
+        brand = (r.get("brands") or "").split(",")[0].strip()
+        if name and brand:
+            # Drop the brand if OBF repeats it inside the name.
+            if name.lower().startswith(brand.lower()):
+                name = name[len(brand):].strip(" -–") or name
+            out.append({"brand": brand, "name": name})
+        if len(out) >= limit:
+            break
+    return out

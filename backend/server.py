@@ -19,7 +19,8 @@ from catalog import find_by_id, filter_products, _BASE_PRODUCTS
 from regions import list_regions, normalize_region
 from live_products import get_trending, _DEFAULT_STEP_PRICE as STEP_PRICE_USD
 from beauty import filter_beauty, find_beauty_by_id, all_seed, categories_in
-from live_catalog import warm as warm_live_catalog, fetch_obf_product
+from live_catalog import warm as warm_live_catalog, fetch_obf_product, search_obf
+import re
 from regions import stockists_for, review_sources_for, convert_price, region_meta
 from weather import fetch_weather, build_tip
 
@@ -615,7 +616,7 @@ STEP_KEYWORDS = [
     ("sunscreen", ("spf", "sunscreen", "sun screen", "uv ", "anthelios")),
     ("eye", ("eye",)),
     ("cleanser", ("cleanser", "wash", "micellar", "cleansing", "foam")),
-    ("toner", ("toner", "tonic", "essence", "mist")),
+    ("toner", ("toner", "tonic", "essence", "mist", " pad")),
     ("serum", ("serum", "ampoule", "niacinamide", "vitamin c", "hyaluronic", "%")),
     ("treatment", ("retinol", "retinal", "spot", "peel", "exfoliant", "aha", "bha", "acid")),
     ("moisturizer", ("cream", "moistur", "lotion", "gel", "balm", "night")),
@@ -623,7 +624,7 @@ STEP_KEYWORDS = [
 
 
 def _guess_step(text: str) -> str:
-    t = text.lower()
+    t = " " + text.lower()
     for step, words in STEP_KEYWORDS:
         if any(w in t for w in words):
             return step
@@ -714,6 +715,97 @@ async def shelf_identify(req: ShelfIdentify):
     found = bool(parsed.get("found")) and bool(parsed.get("name"))
     step = parsed.get("step") if parsed.get("step") in SHELF_STEPS else _guess_step(str(parsed.get("name", "")))
     return {"found": found, "brand": str(parsed.get("brand") or "")[:60], "name": str(parsed.get("name") or "")[:100], "step": step}
+
+
+def _norm_key(brand: str, name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", f"{brand}{name}".lower())
+
+
+async def _ai_suggest(q: str) -> List[dict]:
+    key = q.lower().strip()
+    cached = await db.suggest_cache.find_one({"q": key}, {"_id": 0})
+    if cached:
+        return cached["results"]
+    system = (
+        "You autocomplete skincare product names for a shopping app. Given a partial query, list up to 6 REAL, "
+        "currently or recently sold SKINCARE products only — no makeup, haircare or body fragrance — (any country, including K-beauty/J-beauty and niche brands) "
+        "that best match. Only include products you are confident exist. Return STRICT JSON: "
+        "{results: [{brand, name (without brand), step (cleanser|toner|serum|treatment|eye|moisturizer|sunscreen)}]}."
+    )
+    try:
+        chat = LlmChat(api_key=EMERGENT_LLM_KEY, session_id=f"suggest-{uuid.uuid4()}", system_message=system).with_model("gemini", "gemini-2.5-flash")
+        parsed = _parse_json(await chat.send_message(UserMessage(text=f"Query: {q}"))) or {}
+    except Exception:
+        logger.exception("ai suggest failed")
+        return []
+    out = []
+    for r in parsed.get("results", [])[:6]:
+        if isinstance(r, dict) and r.get("name"):
+            step = r.get("step") if r.get("step") in SHELF_STEPS else _guess_step(str(r["name"]))
+            out.append({"brand": str(r.get("brand") or "")[:60], "name": str(r["name"])[:100], "step": step, "source": "ai"})
+    await db.suggest_cache.update_one({"q": key}, {"$set": {"q": key, "results": out}}, upsert=True)
+    return out
+
+
+@api_router.get("/shelf/suggest")
+async def shelf_suggest(q: str, device_id: str = "", region: str = "US", ai: bool = False):
+    """Type-ahead: NIRA catalog first, then Open Beauty Facts; AI fills unknown brands (ai=true, called after a pause)."""
+    q = q.strip()[:80]
+    if len(q) < 2:
+        return {"results": []}
+    if ai:
+        cached = await db.suggest_cache.find_one({"q": q.lower()}, {"_id": 0})
+        if cached:
+            return {"results": cached["results"]}
+        if not EMERGENT_LLM_KEY or not device_id or not await _rate_ok(device_id, "shelf_suggest", 60):
+            return {"results": []}
+        return {"results": await _ai_suggest(q)}
+    words = q.lower().split()
+    pool = filter_products(region=region) + filter_beauty(region=region)
+    nira = []
+    for p in pool:
+        hay = f"{p['brand']} {p['name']}".lower()
+        if all(w in hay for w in words):
+            nira.append({"brand": p["brand"], "name": p["name"], "step": p["step"], "catalog_id": p["id"], "source": "nira"})
+    live = [{"brand": r["brand"] if any(c.isupper() for c in r["brand"]) else r["brand"].title(), "name": r["name"], "step": _guess_step(r["name"]), "source": "live"} for r in await search_obf(q)]
+    seen, out = set(), []
+    for r in nira + live:
+        k = _norm_key(r["brand"], r["name"])
+        if k and k not in seen:
+            seen.add(k)
+            out.append(r)
+    return {"results": out[:10]}
+
+
+@api_router.post("/shelf/identify-many")
+async def shelf_identify_many(req: ShelfIdentify):
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(500, "LLM key missing")
+    if not await _rate_ok(req.device_id, "shelf_identify", 30):
+        raise HTTPException(429, "Too many photos this hour — try typing the names instead.")
+    system = (
+        "The photo shows a shelf or collection of skincare products. Read every product whose label you can make out, up to 12. "
+        "Return STRICT JSON: {products: [{brand, name (without brand), step (cleanser|toner|serum|treatment|eye|moisturizer|sunscreen)}]}. "
+        "Skip anything you can't read with reasonable confidence. Empty list if none."
+    )
+    chat = LlmChat(api_key=EMERGENT_LLM_KEY, session_id=f"shelfmany-{uuid.uuid4()}", system_message=system).with_model("gemini", "gemini-2.5-flash")
+    try:
+        raw = await chat.send_message(UserMessage(text="List the products. JSON only.", file_contents=[ImageContent(image_base64=req.image_base64)]))
+    except Exception as e:
+        logger.exception("shelf identify-many failed")
+        raise HTTPException(502, f"Couldn't read the photo: {e}")
+    parsed = _parse_json(raw) or {}
+    seen, out = set(), []
+    for r in parsed.get("products", [])[:12]:
+        if not isinstance(r, dict) or not r.get("name"):
+            continue
+        k = _norm_key(str(r.get("brand") or ""), str(r["name"]))
+        if k in seen:
+            continue
+        seen.add(k)
+        step = r.get("step") if r.get("step") in SHELF_STEPS else _guess_step(str(r["name"]))
+        out.append({"brand": str(r.get("brand") or "")[:60], "name": str(r["name"])[:100], "step": step})
+    return {"products": out}
 
 
 @api_router.get("/shelf/search")

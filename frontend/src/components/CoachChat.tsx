@@ -4,9 +4,7 @@ import Feather from "@react-native-vector-icons/feather";
 
 import { theme } from "@/src/theme";
 import { api, getDeviceId } from "@/src/api";
-
-type Msg = { role: "user" | "nira"; text: string; follow_ups?: string[] };
-export type ProductContext = { product_name: string; brand: string; key_ingredients?: string[] };
+import { coachStore, useCoach } from "@/src/coach-store";
 
 const GENERAL_STARTERS = [
   "Can I mix retinol with BHA?",
@@ -16,11 +14,10 @@ const GENERAL_STARTERS = [
 ];
 const PRODUCT_STARTERS = ["Is this safe for my skin?", "What should I pair this with?", "Morning or night?"];
 
-/** The conversation itself — shared by the full-screen Ask NIRA tab and the
- *  floating sheet used on other screens. */
-export default function CoachChat({ productContext, keyboardOffset = 0 }: { productContext?: ProductContext; keyboardOffset?: number }) {
+/** The single Ask NIRA conversation (state lives in coach-store so it survives tab switches). */
+export default function CoachChat({ keyboardOffset = 0 }: { keyboardOffset?: number }) {
   const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<Msg[]>([]);
+  const { messages, productContext } = useCoach();
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<any>(null);
 
@@ -28,7 +25,7 @@ export default function CoachChat({ productContext, keyboardOffset = 0 }: { prod
     const q = (text ?? input).trim();
     if (!q || loading) return;
     setInput("");
-    setMessages((m) => [...m, { role: "user", text: q }]);
+    coachStore.addMessage({ role: "user", text: q });
     setLoading(true);
     try {
       const id = await getDeviceId();
@@ -36,13 +33,13 @@ export default function CoachChat({ productContext, keyboardOffset = 0 }: { prod
         method: "POST",
         body: JSON.stringify({ device_id: id, question: q, context: productContext }),
       });
-      setMessages((m) => [...m, { role: "nira", text: r.answer, follow_ups: r.follow_ups }]);
+      coachStore.addMessage({ role: "nira", text: r.answer, follow_ups: r.follow_ups });
     } catch (e: any) {
       const limited = /429|breather/.test(String(e?.message || ""));
-      setMessages((m) => [...m, {
+      coachStore.addMessage({
         role: "nira",
         text: limited ? "You've asked a lot this hour — give me a short breather and try again soon." : "I couldn't reach the coach just now. Try again in a moment.",
-      }]);
+      });
     }
     setLoading(false);
   };

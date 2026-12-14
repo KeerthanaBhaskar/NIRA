@@ -14,7 +14,6 @@ import type { Profile, RoutineResponse } from "@/src/types";
 import { STEP_LABELS, CONCERN_LABELS } from "@/src/types";
 import { loadBudget, loadOverrides, applyOverrides } from "@/src/routine-store";
 import { loadRegion, formatPrice } from "@/src/region-store";
-import AskNira from "@/src/components/AskNira";
 import MoodImage from "@/src/components/MoodImage";
 
 const HERO =
@@ -53,7 +52,6 @@ export default function Home() {
   const [region, setRegion] = useState("US");
   const [weatherTip, setWeatherTip] = useState<any>(null);
   const [weatherDenied, setWeatherDenied] = useState(false);
-  const [askOpen, setAskOpen] = useState(false);
 
   const load = useCallback(async () => {
     const id = await getDeviceId();
@@ -259,8 +257,8 @@ export default function Home() {
           <View style={styles.trendingBlock} testID="home-trending">
             <View style={styles.trendingHeader}>
               <View>
-                <Text style={styles.caption}>TRENDING · {trending.region} · {trending.week}</Text>
-                <Text style={styles.trendingTitle}>What&apos;s popular near you</Text>
+                <Text style={styles.caption} testID="home-trending-label">TRENDING {trending.region} · WEEK OF {weekOf().toUpperCase()}</Text>
+                <Text style={styles.trendingTitle}>What&apos;s popular</Text>
               </View>
               <Feather name="trending-up" size={20} color={theme.color.brand} />
             </View>
@@ -292,18 +290,15 @@ export default function Home() {
         <View style={{ height: theme.space.xxl }} />
       </ScrollView>
 
-      <Pressable
-        testID="home-ask-nira"
-        onPress={() => setAskOpen(true)}
-        style={styles.askChip}
-      >
-        <Feather name="message-circle" size={16} color={theme.color.onBrandPrimary} />
-        <Text style={styles.askChipTxt}>Ask NIRA</Text>
-      </Pressable>
-
-      <AskNira visible={askOpen} onClose={() => setAskOpen(false)} />
     </SafeAreaView>
   );
+}
+
+/** Monday of the current week, e.g. "Dec 14". */
+function weekOf(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 const styles = StyleSheet.create({
@@ -427,6 +422,4 @@ const styles = StyleSheet.create({
   weatherMeta: { fontSize: 10, color: theme.color.muted, marginTop: 4, letterSpacing: 0.5 },
   weatherAsk: { flexDirection: "row", gap: theme.space.sm, padding: theme.space.md, borderWidth: 1, borderColor: theme.color.border, borderRadius: theme.radius.md, marginBottom: theme.space.md, alignItems: "center", borderStyle: "dashed" },
   weatherAskTxt: { fontSize: 13, color: theme.color.onSurface, fontWeight: "500" },
-  askChip: { position: "absolute", right: theme.space.lg, bottom: theme.space.md, flexDirection: "row", gap: theme.space.sm, backgroundColor: theme.color.surfaceInverse, paddingHorizontal: 16, paddingVertical: 12, borderRadius: theme.radius.pill, alignItems: "center" },
-  askChipTxt: { color: theme.color.onBrandPrimary, fontSize: 13, fontWeight: "600" },
 });

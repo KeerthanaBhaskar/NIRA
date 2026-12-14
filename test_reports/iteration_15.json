@@ -1,0 +1,40 @@
+{
+  "summary": "Iteration 15 tested shelf type-ahead, the whole-shelf photo checklist, the trending label, removal of the floating Ask NIRA button and the product-to-Ask NIRA tab flow. Backend: 8 of 8 pytest tests passed. /shelf/suggest returns nira/live results, the AI path returns results with source 'ai', the second identical call is served from cache (1.18s first, 0.19s second), q<2 returns [], and duplicates are removed. /shelf/identify-many returned [{Curology, Custom Formula, treatment}] for shelf_photo.jpg, which is correct: the photo holds one bottle. Frontend at 390x844: the trending label reads 'TRENDING US · WEEK OF DEC 14', changes to 'TRENDING UK ...' when the region is UK, and the title is 'What's popular' with no 'near you' and no W51. home-ask-nira is absent on every screen. The dropdown shows a spinner, then live rows, then AI rows tagged 'suggested' (max 10); tapping 'Zero Pore Pad 2.0' opens the details form prefilled with Medicube, Zero Pore Pad 2.0 and the Toner step; shelf-add-typed is still there. The whole-shelf camera and library buttons both open a file chooser on web. Uploading via the library showed the checklist; untick/retick changed 'Add selected (1/0/1)', the step chip edit worked, and 'Add selected' put the item on the shelf as KEEP USING. product-ask-nira opens /coach with the 'About CeraVe Hydrating Facial Cleanser' chip and the 3 product starter questions; the starter reply arrived with the product sent as context; messages persisted across Routine/Home/Coach tab switches; coach-clear-context reset to the general starters. Routine, Beauty and Profile load with no page errors. One functional bug: AI suggestions from the previous query stay in the dropdown after the query is refined. LLM calls used: about 6.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/shelf/suggest?ai=true", "issue": "_rate_ok(device, 'shelf_suggest', 60) runs before the cache lookup. Cached hits still use up the hourly quota, and once the limit is reached even cached queries return []. Look up the cache before applying the rate limit."},
+      {"endpoint": "GET /api/shelf/suggest?ai=true", "issue": "The AI prompt lets non-skincare items through, e.g. 'Medicube Red Concealer' (makeup) tagged as treatment. The suggest_cache also has no TTL."},
+      {"endpoint": "GET /api/shelf/suggest (live)", "issue": "Open Beauty Facts rows pass raw casing and language through, e.g. brand 'torriden', 'CeraVe Hydraterende Melk', 'Schuimende Reinigingsgel' (Dutch) in a US query."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Shelf type-ahead dropdown", "issue": "AI results from the previous query stay in the dropdown. After typing 'Medicube' and then ' pore', the 'Medicube pore' dropdown still listed Age-R Booster H, Red Concealer, Red Foam Cleanser and Super Cica Pad (all from the 'Medicube' AI call), placed above the new pore-specific AI rows, and they used up the 10-row limit. Root cause: app/shelf.tsx:78 keeps prev.filter(p => p.source === 'ai') when the new term's fast results arrive, and :85 merges into prev, which still holds those old rows. Fix: drop AI rows that came from a different term (store the term on each result, or reset AI rows when the term changes).", "testID": "shelf-suggestions", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Ask NIRA tab", "issues": ["coach-clear-context icon is 14x15 with hitSlop 12, about 38x39 effective, below the 44pt minimum", "Clearing the product chip also wipes the whole conversation (coachStore.clearProduct sets messages: []), and startCoachAbout wipes any earlier general conversation. Confirm this is intended."]},
+      {"screen": "Product detail", "issues": ["product-ask-nira pill is 39px tall, below the 44pt minimum"]},
+      {"screen": "Shelf whole-shelf button", "issues": ["shelf-whole-library 'From photos' is a Pressable nested inside the shelf-whole-camera Pressable. It works on web (only one file chooser opened), but the nested touchable may be fragile on native and has a small touch target."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter15_suggest_identify_many.py", "/app/test_reports/pytest/pytest_iter15.xml"],
+  "action_items": [
+    "Fix the stale AI suggestions in app/shelf.tsx search(): when the term changes, discard AI rows from the previous term instead of merging them into the new results.",
+    "In backend _ai_suggest / shelf_suggest: look up the cache before the rate limit; optionally add a TTL and tell the prompt to return skincare only (no makeup or concealer).",
+    "Raise coach-clear-context and product-ask-nira touch targets to at least 44pt."
+  ],
+  "critical_code_review_comments": [
+    "shelf.tsx search(): the fast (250ms) and AI (800ms) timers both close over 'term', but the merges read prev state, which can hold rows from older terms (see the ui bug).",
+    "Each keystroke after a 250ms pause calls search_obf (an external API), with no client-side cache.",
+    "CoachChat's loading state is local to the component; if CoachChat unmounts mid-request the spinner state is lost (the answer is still stored, which is fine with tabs that stay mounted)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter15_suggest_identify_many.py"],
+  "success_rate": {"backend": "100% (8/8)", "frontend": "~95% (all requested flows work; 1 stale-suggestion bug)"},
+  "seed_data_creation": "Added 'Curology Custom Formula' to t-dev-1 via the whole-shelf UI flow, then deleted it by id (shelf now empty, as it was before the test). suggest_cache gained the entry 'torriden dive'.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The env var is EXPO_PUBLIC_BACKEND_URL. Valid region codes are US/CA/IN/UK/AU/DE/NL/FR ('GB' is not valid and falls back to US). In Playwright the whole-shelf library picker can be driven with page.on('filechooser') then set_files('/app/test_reports/shelf_photo.jpg'). That photo contains only one product (Curology), so use a multi-product photo to exercise the 12-item cap. AI suggest results for 'medicube', 'medicube pore' and 'torriden dive' are already cached."
+}
